@@ -1,0 +1,78 @@
+# Artha, local: build from this checkout and run with one command.
+#
+#   cp .env.example .env      # then set JWT_SECRET and ENCRYPTION_KEY (openssl rand -hex 32)
+#   docker compose up -d --build
+#   open http://localhost:3001
+#
+# Same hardening and services as docker-compose.prod.yml (it extends it), with three
+# local differences: images are built from source, the app is published on loopback
+# only, and backups/attachments live in named volumes (no host-permission setup).
+# The database schema is created and migrated by the backend on every start.
+services:
+  postgres:
+    extends:
+      file: docker-compose.prod.yml
+      service: postgres
+    container_name: !reset null
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-artha}
+      POSTGRES_USER: ${POSTGRES_USER:-artha_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-artha_user} -d ${POSTGRES_DB:-artha}"]
+
+  backend:
+    extends:
+      file: docker-compose.prod.yml
+      service: backend
+    container_name: !reset null
+    image: artha-backend:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: production
+    environment:
+      DATABASE_NAME: ${POSTGRES_DB:-artha}
+      DATABASE_USER: ${POSTGRES_USER:-artha_user}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3001}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3001}
+      # Plain HTTP on localhost: browsers drop Secure cookies otherwise.
+      DISABLE_HTTPS_HEADERS: ${DISABLE_HTTPS_HEADERS:-true}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+    # First start creates the schema and runs every migration; on a busy 2-CPU Docker
+    # Desktop VM that took 2.5 minutes, past the production 40 s window.
+    healthcheck:
+      start_period: 300s
+      start_interval: 5s
+    volumes: !override
+      - backups:/data/backups
+      - attachments:/data/attachments
+
+  frontend:
+    extends:
+      file: docker-compose.prod.yml
+      service: frontend
+    container_name: !reset null
+    image: artha-frontend:local
+    build:
+      context: frontend
+      dockerfile: Dockerfile
+      target: production
+    environment:
+      PORT: ${FRONTEND_PORT:-3001}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3001}
+      DISABLE_HTTPS_HEADERS: ${DISABLE_HTTPS_HEADERS:-true}
+    ports: !override
+      - "127.0.0.1:${FRONTEND_PORT:-3001}:${FRONTEND_PORT:-3001}"
+
+networks:
+  artha-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  backups:
+  attachments:
