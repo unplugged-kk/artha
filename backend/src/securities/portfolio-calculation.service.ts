@@ -2560,8 +2560,8 @@ export class PortfolioCalculationService {
    * already performed.
    *
    * Returns null -- never an approximation -- when the terminal value is unknown,
-   * when there is no account to report on, or when the series has no solvable
-   * rate. A caller shows "not computable" rather than a number it cannot stand
+   * when there is no account to report on, when the flows span less than 365
+   * days (the floor CAGR applies), or when the series has no solvable rate. A caller shows "not computable" rather than a number it cannot stand
    * behind.
    *
    * Known limitation, stated rather than hidden: a REDEEM whose accrued interest
@@ -2652,6 +2652,14 @@ export class PortfolioCalculationService {
     }
 
     const today = new Date().toISOString().slice(0, 10);
+    // Same floor as CAGR: annualising under a year extrapolates a few days of
+    // movement into a yearly rate. Rows are date-ordered, so flows[0] is earliest.
+    if (
+      flows.length === 0 ||
+      (Date.parse(today) - Date.parse(flows[0].date)) / 86_400_000 < 365
+    ) {
+      return null;
+    }
     flows.push({ date: today, amount: roundMoney(terminalValue) });
 
     return calculateXirrPercent(flows);

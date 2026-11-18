@@ -3105,6 +3105,26 @@ describe("PortfolioCalculationService.calculateXirr", () => {
     expect(await service.calculateXirr("u", ["a"], 1500, "CAD")).toBeNull();
   });
 
+  it("returns null when the flows span less than a year, matching CAGR", async () => {
+    // -1000 200 days ago, +1100 today. Annualised that is
+    //   1.1^(365/200) - 1; ln 1.1 = 0.0953102, * 1.825 = 0.1739411,
+    //   e^0.1739411 = 1.189986 -> 19.00%
+    // -- a 10% gain extrapolated into a yearly rate it never earned.
+    rawQuery.mockResolvedValue([buyRow(daysAgo(200), "CAD")]);
+
+    expect(await service.calculateXirr("u", ["a"], 1100, "CAD")).toBeNull();
+  });
+
+  it("computes once the span reaches 365 days", async () => {
+    // -1000 365 days ago, +1100 today: exactly one year, so r = 10%.
+    rawQuery.mockResolvedValue([buyRow(daysAgo(365), "CAD")]);
+
+    expect(await service.calculateXirr("u", ["a"], 1100, "CAD")).toBeCloseTo(
+      10,
+      6,
+    );
+  });
+
   it("needs no rate when every flow is already in the default currency", async () => {
     // -1000 then +1100 after 731 days: 1.1^(365/731) - 1 = 4.8741% (see the
     // portfolio.service XIRR terminal test for the arithmetic).
