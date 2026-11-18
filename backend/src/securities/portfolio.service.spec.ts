@@ -46,6 +46,7 @@ describe("PortfolioService", () => {
   let yahooFinanceService: Record<string, jest.Mock>;
   let quoteProviderRegistry: { resolveForSecurity: jest.Mock };
   let sectorWeightingService: { getLlmLookThrough: jest.Mock };
+  let xirrFlowsQuery: jest.Mock;
 
   const userId = "user-1";
 
@@ -239,10 +240,16 @@ describe("PortfolioService", () => {
     // Every raw statement now runs through the transaction manager. Route it
     // back to the two mocks the assertions already use -- price history vs.
     // everything else -- so each test's fixtures stay independent.
+    // The XIRR flow series has its own row shape, so it gets its own mock
+    // rather than receiving whichever aggregate rows a test queued for the
+    // other investment_transactions statements.
+    xirrFlowsQuery = jest.fn().mockResolvedValue([]);
     manager.query.mockImplementation((sql: string, params?: unknown[]) =>
       /security_prices/.test(sql)
         ? securityPriceRepository.query(sql, params)
-        : accountsRepository.query(sql, params),
+        : /it\.action/.test(sql)
+          ? xirrFlowsQuery(sql, params)
+          : accountsRepository.query(sql, params),
     );
 
     const calculationService = new PortfolioCalculationService(
@@ -1480,21 +1487,17 @@ describe("PortfolioService", () => {
         .toISOString()
         .slice(0, 10);
       // One CAD BUY of 10 @ 100, 731 days ago; everything else empty.
-      accountsRepository.query.mockImplementation(async (sql: string) =>
-        /it\.action/.test(sql)
-          ? [
-              {
-                date: buyDate,
-                action: "BUY",
-                quantity: "10",
-                price: "100",
-                commission: "0",
-                exchange_rate: "1",
-                account_currency: "CAD",
-              },
-            ]
-          : [],
-      );
+      xirrFlowsQuery.mockResolvedValue([
+        {
+          date: buyDate,
+          action: "BUY",
+          quantity: "10",
+          price: "100",
+          commission: "0",
+          exchange_rate: "1",
+          account_currency: "CAD",
+        },
+      ]);
 
       const result = await service.getPortfolioSummary(userId);
 

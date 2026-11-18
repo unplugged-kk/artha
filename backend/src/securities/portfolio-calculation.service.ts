@@ -2546,9 +2546,11 @@ export class PortfolioCalculationService {
    * XIRR over the portfolio's own dated cash flows plus what it is worth now.
    *
    * The flows are the investment ledger's external cash movements, converted at
-   * **each row's own** exchange rate -- the same `* exchange_rate` convention the
-   * existing flow aggregate uses, so a two-year-old contribution is discounted at
-   * the rate that was actually paid rather than today's. The sign comes from
+   * **each row's own** exchange rate into the account's currency -- the same
+   * `* exchange_rate` convention the existing flow aggregate uses -- and then
+   * into `defaultCurrency` at the stored daily rate for the row's date, so a
+   * two-year-old contribution is discounted at the rate that applied then
+   * rather than today's. A flow with no such rate makes the result null. The sign comes from
    * `computeInvestmentCashImpact`, the one authority for it, which is also what
    * keeps a bonus (no cash), a transfer (no external cash) and a fee (cash out,
    * no shares) correct here without restating any of those rules.
@@ -2571,6 +2573,7 @@ export class PortfolioCalculationService {
     userId: string,
     accountIds: string[],
     terminalValue: number | null,
+    defaultCurrency: string,
   ): Promise<number | null> {
     if (terminalValue === null || !Number.isFinite(terminalValue)) return null;
     if (accountIds.length === 0) return null;
@@ -2582,6 +2585,7 @@ export class PortfolioCalculationService {
       price: string | null;
       commission: string | null;
       exchange_rate: string | null;
+      account_currency: string;
     }[] = await withScopedDb(this.dataSource, (m) =>
       m.query(
         `SELECT it.transaction_date::text AS date,
@@ -2589,8 +2593,10 @@ export class PortfolioCalculationService {
                 it.quantity,
                 it.price,
                 it.commission,
-                it.exchange_rate
+                it.exchange_rate,
+                a.currency_code AS account_currency
            FROM investment_transactions it
+           JOIN accounts a ON a.id = it.account_id
           WHERE it.user_id = $1
             AND it.account_id = ANY($2)
             AND it.transaction_date <= CURRENT_DATE
@@ -2599,6 +2605,19 @@ export class PortfolioCalculationService {
         [userId, accountIds],
       ),
     );
+
+    // `exchange_rate` takes a row into its account's currency; the terminal is
+    // in the default currency, so each flow takes a second, dated hop there.
+    const foreign = rows.filter((r) => r.account_currency !== defaultCurrency);
+    const rateIndex =
+      foreign.length > 0
+        ? await this.buildDailyRateIndex(
+            foreign.map((r) => r.account_currency),
+            defaultCurrency,
+            addDaysIso(foreign[0].date, -14),
+            new Date().toISOString().slice(0, 10),
+          )
+        : (new Map() as DailyRateIndex);
 
     const flows: CashFlow[] = [];
     for (const row of rows) {
@@ -2609,11 +2628,27 @@ export class PortfolioCalculationService {
         Number(row.commission ?? 0),
       );
       const rate = Number(row.exchange_rate ?? 1);
-      const amount = roundMoney(impact * rate);
+      const accountAmount = impact * rate;
       // Zero has no effect on the series: a bonus, a transfer or a reinvest
       // moves shares without moving external cash.
-      if (!Number.isFinite(amount) || amount === 0) continue;
-      flows.push({ date: row.date, amount });
+      if (!Number.isFinite(accountAmount) || accountAmount === 0) continue;
+      let toDefault = 1;
+      if (row.account_currency !== defaultCurrency) {
+        const dated = this.resolveDailyRate(
+          rateIndex,
+          row.account_currency,
+          defaultCurrency,
+          row.date,
+        );
+        // A flow that cannot be put in the terminal's currency makes the rate
+        // unknowable, not one computed at par.
+        if (dated === undefined || !(dated > 0)) return null;
+        toDefault = dated;
+      }
+      flows.push({
+        date: row.date,
+        amount: roundMoney(accountAmount * toDefault),
+      });
     }
 
     const today = new Date().toISOString().slice(0, 10);

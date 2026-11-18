@@ -3056,3 +3056,64 @@ describe("PortfolioCalculationService.calculateTWR", () => {
     );
   });
 });
+
+describe("PortfolioCalculationService.calculateXirr", () => {
+  let service: PortfolioCalculationService;
+  let rawQuery: jest.Mock;
+  let exchangeRateService: { getRateHistory: jest.Mock };
+
+  const daysAgo = (n: number) =>
+    new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  const buyRow = (date: string, accountCurrency: string) => ({
+    date,
+    action: InvestmentAction.BUY,
+    quantity: "10",
+    price: "100",
+    commission: "0",
+    exchange_rate: "1",
+    account_currency: accountCurrency,
+  });
+
+  beforeEach(() => {
+    rawQuery = jest.fn().mockResolvedValue([]);
+    exchangeRateService = { getRateHistory: jest.fn().mockResolvedValue([]) };
+    service = buildService([], exchangeRateService, rawQuery);
+  });
+
+  it("converts each flow from its account currency at the flow's dated rate", async () => {
+    // 10 @ 100 USD bought in a USD account 731 days ago, USD->CAD 1.25 that day:
+    // the contribution is -1250 CAD. Terminal 1500 CAD.
+    //   Right: 1.2^(365/731) - 1; ln 1.2 = 0.1823216, * 0.4993160 = 0.0910361,
+    //   e^0.0910361 = 1.095309 -> 9.5309%.
+    //   Wrong (USD 1000 treated as CAD): 1.5^(365/731) - 1; ln 1.5 = 0.4054651,
+    //   * 0.4993160 = 0.2024552, e^0.2024552 = 1.224405 -> 22.4405%.
+    const buyDate = daysAgo(731);
+    rawQuery.mockResolvedValue([buyRow(buyDate, "USD")]);
+    exchangeRateService.getRateHistory.mockResolvedValue([
+      { fromCurrency: "USD", toCurrency: "CAD", rateDate: buyDate, rate: 1.25 },
+    ]);
+
+    const xirr = await service.calculateXirr("u", ["a"], 1500, "CAD");
+
+    expect(xirr).toBeCloseTo(9.5309, 3);
+  });
+
+  it("returns null when a flow's account currency has no rate to the default", async () => {
+    rawQuery.mockResolvedValue([buyRow(daysAgo(731), "USD")]);
+
+    expect(await service.calculateXirr("u", ["a"], 1500, "CAD")).toBeNull();
+  });
+
+  it("needs no rate when every flow is already in the default currency", async () => {
+    // -1000 then +1100 after 731 days: 1.1^(365/731) - 1 = 4.8741% (see the
+    // portfolio.service XIRR terminal test for the arithmetic).
+    rawQuery.mockResolvedValue([buyRow(daysAgo(731), "CAD")]);
+
+    expect(await service.calculateXirr("u", ["a"], 1100, "CAD")).toBeCloseTo(
+      4.8741,
+      3,
+    );
+    expect(exchangeRateService.getRateHistory).not.toHaveBeenCalled();
+  });
+});

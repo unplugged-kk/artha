@@ -774,6 +774,7 @@ export class PortfolioService {
             userId,
             categorised.holdingsAccountIds,
             holdingsResult.totalHoldingsValue,
+            defaultCurrency,
           )
         : null;
 
