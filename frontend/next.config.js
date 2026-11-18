@@ -29,6 +29,9 @@ const nextConfig = {
   // on-demand route compilation in dev.
   turbopack: { root: __dirname },
   output: 'standalone', // Optimized for Docker deployment
+  // The Docker image build sets this: CI type-checks separately (`npm run type-check`),
+  // and Next's own type pass is what runs out of memory on a default Docker Desktop VM.
+  typescript: { ignoreBuildErrors: process.env.NEXT_SKIP_TYPECHECK === '1' },
   serverExternalPackages: ['jspdf', 'jspdf-autotable', 'fflate'],
   poweredByHeader: false, // Remove X-Powered-By: Next.js header
   serverExternalPackages: ['jspdf'],
