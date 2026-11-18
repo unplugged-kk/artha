@@ -200,6 +200,7 @@
     "missingTableData": "Invalid backup format: missing {{ table }} data. Nothing was changed.",
     "tableNotAllowed": "Table {{ table }} is not allowed in backup restore",
     "rowsNotRestored": "The backup could not be restored: {{ declined }} of {{ total }} {{ table }} rows conflict with each other or with existing data. Nothing was changed.",
+    "referenceOutsideBackup": "The backup could not be restored: {{ table }}.{{ column }} references a row that is not part of this backup. Nothing was changed.",
     "encryptionNotConfigured": "Server is not configured for encryption (ENCRYPTION_KEY missing or too short)",
     "backupPasswordOidcOnly": "Backup password is only configurable for OIDC users; local users use their login password",
     "backupPasswordLocalOnly": "This account has no login password to encrypt backups with; set a backup password instead",

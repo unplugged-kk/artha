@@ -210,7 +210,8 @@
     "restoreQueueWaitTimeout": "Délai dépassé en attendant la capacité de restauration : une autre restauration est encore en cours. Réessayez dans un instant.",
     "restoreTicketUnavailable": "Ce déploiement ne peut pas autoriser les téléversements de restauration.",
     "invalidNotificationFields": "Notification de sauvegarde non valide : le titre doit être du texte ; la cible et la clé de déduplication doivent être du texte ou null",
-    "rowsNotRestored": "La sauvegarde n’a pas pu être restaurée : {{ declined }} lignes sur {{ total }} de {{ table }} sont en conflit entre elles ou avec les données existantes. Rien n’a été modifié."
+    "rowsNotRestored": "La sauvegarde n’a pas pu être restaurée : {{ declined }} lignes sur {{ total }} de {{ table }} sont en conflit entre elles ou avec les données existantes. Rien n’a été modifié.",
+    "referenceOutsideBackup": "La sauvegarde n’a pas pu être restaurée : {{ table }}.{{ column }} fait référence à une ligne qui ne fait pas partie de cette sauvegarde. Rien n’a été modifié."
   },
   "budgets": {
     "notFound": "Budget avec l'ID {{ id }} introuvable",

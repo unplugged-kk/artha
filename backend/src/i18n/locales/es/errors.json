@@ -210,7 +210,8 @@
     "restoreQueueWaitTimeout": "Se agotó el tiempo de espera de la capacidad de restauración: otra restauración sigue en curso. Vuelve a intentarlo en un momento.",
     "restoreTicketUnavailable": "Esta instalación no puede autorizar cargas de restauración.",
     "invalidNotificationFields": "Notificación no válida en la copia de seguridad: el título debe ser texto; el destino y la clave de deduplicación deben ser texto o null",
-    "rowsNotRestored": "No se pudo restaurar la copia de seguridad: {{ declined }} de {{ total }} filas de {{ table }} entran en conflicto entre sí o con los datos existentes. No se cambió nada."
+    "rowsNotRestored": "No se pudo restaurar la copia de seguridad: {{ declined }} de {{ total }} filas de {{ table }} entran en conflicto entre sí o con los datos existentes. No se cambió nada.",
+    "referenceOutsideBackup": "No se pudo restaurar la copia de seguridad: {{ table }}.{{ column }} hace referencia a una fila que no forma parte de esta copia de seguridad. No se cambió nada."
   },
   "budgets": {
     "notFound": "Presupuesto con ID {{ id }} no encontrado",

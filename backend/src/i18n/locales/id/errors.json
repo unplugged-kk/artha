@@ -210,7 +210,8 @@
     "restoreQueueWaitTimeout": "Waktu tunggu kapasitas pemulihan habis: pemulihan lain masih berjalan. Coba lagi sebentar.",
     "restoreTicketUnavailable": "Instalasi ini tidak dapat mengizinkan unggahan pemulihan.",
     "invalidNotificationFields": "Notifikasi cadangan tidak valid: judul harus berupa teks; tujuan dan kunci deduplikasi harus berupa teks atau null",
-    "rowsNotRestored": "Cadangan tidak dapat dipulihkan: {{ declined }} dari {{ total }} baris {{ table }} bertentangan satu sama lain atau dengan data yang ada. Tidak ada yang diubah."
+    "rowsNotRestored": "Cadangan tidak dapat dipulihkan: {{ declined }} dari {{ total }} baris {{ table }} bertentangan satu sama lain atau dengan data yang ada. Tidak ada yang diubah.",
+    "referenceOutsideBackup": "Cadangan tidak dapat dipulihkan: {{ table }}.{{ column }} merujuk ke baris yang bukan bagian dari cadangan ini. Tidak ada yang diubah."
   },
   "budgets": {
     "notFound": "Anggaran dengan ID {{ id }} tidak ditemukan",
