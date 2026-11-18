@@ -247,7 +247,12 @@ export class AuthService {
       // must prove they hold that temp password via `currentPassword`.
       // Without that proof anyone who knows the email could take over the
       // delegate row.
+      //
+      // A row with no password (an email invite) has nothing to prove
+      // against, so it is refused like any taken email: ownership of that
+      // row is proven only by the emailed invite link (reset token).
       const isPureDelegate =
+        !!existingUser.passwordHash &&
         existingUser.authProvider === "local" &&
         (await this.delegationService.isDelegateUser(existingUser.id)) &&
         !(await this.delegationService.isFullAccount(existingUser.id));
