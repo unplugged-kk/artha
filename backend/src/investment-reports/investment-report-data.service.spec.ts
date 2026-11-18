@@ -251,6 +251,47 @@ describe("InvestmentReportDataService", () => {
     expect(v.totalReturnAllDates).toBeCloseTo(10.0917, 3);
   });
 
+  it("does not annualise a holding period under one year", async () => {
+    // 10 @ 100 on 2023-10-01, 120 on 2024-06-10: 253 days = 0.6927 years.
+    // All-dates return (1200 - 1000) / 1000 = 20%. Annualised that was
+    //   1.2^(1/0.6927) - 1; ln 1.2 = 0.1823216 / 0.6927 = 0.263205,
+    //   e^0.263205 = 1.30112 -> 30.11% -- a yearly rate never earned.
+    // The dashboard (CAGR, XIRR) refuses under a year; so does this.
+    securitiesRepository.find.mockResolvedValue([
+      {
+        id: "sec1",
+        symbol: "AAA",
+        name: "Alpha Inc",
+        securityType: "STOCK",
+        currencyCode: "USD",
+      },
+    ]);
+    holdingsRepository.find.mockResolvedValue([
+      holding({ quantity: 10, averageCost: 100 }),
+    ]);
+    txRepository.find.mockResolvedValue([
+      makeTx({
+        transactionDate: "2023-10-01",
+        quantity: 10,
+        price: 100,
+        totalAmount: 1000,
+      }),
+    ]);
+    manager.query.mockResolvedValue([
+      priceRow({ price_date: "2024-06-10", close_price: "120" }),
+    ]);
+
+    const rows = await service.computeHoldings(
+      "u1",
+      ["acc1"],
+      "2024-06-10",
+      "USD",
+    );
+
+    expect(rows[0].values.totalReturnAllDates).toBe(20);
+    expect(rows[0].values.totalAnnualizedReturn).toBeNull();
+  });
+
   it("drops fully-sold positions (not in the holdings table)", async () => {
     securitiesRepository.find.mockResolvedValue([
       {
@@ -666,7 +707,7 @@ describe("InvestmentReportDataService", () => {
     expect(v.quantity).toBe(26); // from the holdings table
     expect(v.reinvestments).toBe(110);
     expect(v.income).toBe(12); // interest 5 + capital gain 7
-    // Held > 0.5 years -> annualized return is computed (not null)
+    // Held > 1 year -> annualized return is computed (not null)
     expect(v.totalAnnualizedReturn).not.toBeNull();
     // The 3-year window (from 2021-06-10) contains an ADD_SHARES and a SPLIT,
     // so 11 shares at its start are 26 now: (marketValue + income - begin) /

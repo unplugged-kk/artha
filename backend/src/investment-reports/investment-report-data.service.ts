@@ -822,7 +822,9 @@ export class InvestmentReportDataService {
         const years =
           (Date.parse(asOfDate) - Date.parse(firstDate)) /
           (365.25 * 24 * 60 * 60 * 1000);
-        if (years >= 0.5) {
+        // Same floor as the dashboard CAGR and XIRR: under a year, annualising
+        // extrapolates a short gain into a rate never earned.
+        if (years >= 1) {
           const growth = 1 + allDates / 100;
           result.totalAnnualizedReturn =
             growth > 0
