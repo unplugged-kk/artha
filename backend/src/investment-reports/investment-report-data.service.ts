@@ -407,6 +407,7 @@ export class InvestmentReportDataService {
           periodStarts,
           marketValue,
           costBasis,
+          quantity,
         ),
       };
 
@@ -728,6 +729,22 @@ export class InvestmentReportDataService {
     return s.quantity;
   }
 
+  /** Whether any transaction in (after, upto] changed the share count. */
+  private quantityMovedBetween(
+    group: GroupRecord,
+    after: string,
+    upto: string,
+  ): boolean {
+    const s = { quantity: this.quantityAsOf(group, after) };
+    for (const tx of group.txs) {
+      if (tx.transactionDate <= after || tx.transactionDate > upto) continue;
+      const before = s.quantity;
+      applyQuantity(s, tx);
+      if (Math.abs(s.quantity - before) >= 0.0001) return true;
+    }
+    return false;
+  }
+
   /** Income (dividends/interest/capital gains) received in (after, upto]. */
   private incomeBetween(
     group: GroupRecord,
@@ -746,7 +763,8 @@ export class InvestmentReportDataService {
 
   /**
    * Compute the MS Money-style total return columns:
-   *   (current value + income in period - beginning value) / beginning value.
+   *   (current value + income in period - beginning value) / beginning value,
+   * null when shares moved inside the period (the formula has no flow term).
    * "All dates" measures against cost basis (return since inception); the
    * annualized column annualizes that figure over the holding period.
    */
@@ -757,6 +775,7 @@ export class InvestmentReportDataService {
     periodStarts: Record<string, string>,
     marketValue: number | null,
     costBasis: number,
+    quantity: number,
   ): Record<string, number | null> {
     const result: Record<string, number | null> = {
       totalReturn1Week: null,
@@ -774,6 +793,14 @@ export class InvestmentReportDataService {
       const beginQty = this.quantityAsOf(group, start);
       const beginPrice = this.priceOnOrBefore(prices, start);
       if (beginPrice === null || beginQty === 0) continue;
+      // The formula has no term for money that entered or left the position,
+      // so any share movement inside the period makes it unknown.
+      if (
+        Math.abs(beginQty - quantity) >= 0.0001 ||
+        this.quantityMovedBetween(group, start, asOfDate)
+      ) {
+        continue;
+      }
       const beginValue = beginQty * beginPrice;
       if (beginValue <= 0) continue;
       const income = this.incomeBetween(group, start, asOfDate);
