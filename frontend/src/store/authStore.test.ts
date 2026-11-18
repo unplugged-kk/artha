@@ -15,6 +15,17 @@ vi.mock('@/lib/auth', () => ({
   },
 }));
 
+// Rehydration also fetches delegation contexts. Unmocked, that is a real
+// request to localhost:3000: anything listening there (a local dev backend)
+// answers 401, the api interceptor logs the store out, and the 502/network
+// tests fail depending on the machine they run on.
+const getContextsMock = vi.fn();
+vi.mock('@/lib/delegation', () => ({
+  delegationApi: {
+    getContexts: getContextsMock,
+  },
+}));
+
 const clearShareInboxMock = vi.fn();
 vi.mock('@/lib/share-inbox', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/share-inbox')>()),
@@ -24,6 +35,7 @@ vi.mock('@/lib/share-inbox', async (importOriginal) => ({
 describe('authStore', () => {
   beforeEach(() => {
     rehydrateGetProfileMock.mockReset();
+    getContextsMock.mockReset().mockResolvedValue(null);
     // Reset store to initial state
     useAuthStore.setState({
       user: null,
