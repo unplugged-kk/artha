@@ -159,8 +159,9 @@ export interface CapitalGainEntry {
    * derived from them.
    *
    * `null` when the security's currency could not be converted into the
-   * account's -- the position's value at each boundary is then unknown, so a
-   * gain measured between them is too. `sells` stays known: it comes from the
+   * account's, or when a non-zero position has no price on or before the
+   * boundary -- the position's value there is then unknown, so a gain
+   * measured across it is too. `sells` stays known: it comes from the
    * amounts and exchange rates stored on each transaction.
    *
    * `realizedGain` and the gains derived from `buys` are additionally `null`
@@ -1517,15 +1518,17 @@ export class PortfolioCalculationService {
 
       for (const { key: periodKey, periodEnd, priceLookupStart } of periods) {
         const startQuantity = state.quantity;
-        const startPrice =
-          this.lookupPrice(group.securityId, priceLookupStart, allPrices) ?? 0;
         // A period whose security currency cannot be converted into the
         // account's has no knowable start or end value; the rate is 1 only when
-        // the two currencies are the same.
-        const startValue =
-          securityToAccountFx === null
-            ? null
-            : startQuantity * startPrice * securityToAccountFx;
+        // the two currencies are the same. Neither has a held position with no
+        // price on or before the boundary: unknown, not worth 0.
+        const boundaryValue = (quantity: number, date: string) => {
+          if (securityToAccountFx === null) return null;
+          if (quantity === 0) return 0;
+          const price = this.lookupPrice(group.securityId, date, allPrices);
+          return price === null ? null : quantity * price * securityToAccountFx;
+        };
+        const startValue = boundaryValue(startQuantity, priceLookupStart);
 
         let buys = 0;
         let sells = 0;
@@ -1601,12 +1604,7 @@ export class PortfolioCalculationService {
         }
 
         const endQuantity = state.quantity;
-        const endPrice =
-          this.lookupPrice(group.securityId, periodEnd, allPrices) ?? 0;
-        const endValue =
-          securityToAccountFx === null
-            ? null
-            : endQuantity * endPrice * securityToAccountFx;
+        const endValue = boundaryValue(endQuantity, periodEnd);
 
         // Unknown boundary values -- or an incomplete `buys` -- make the
         // capital gain unknown rather than equal to the known cash movements.

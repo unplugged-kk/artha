@@ -495,6 +495,49 @@ describe("PortfolioCalculationService.calculateCapitalGainsByMonth", () => {
     expect(feb.unrealizedGain).toBe(500);
   });
 
+  it("reports boundary values and gains as unknown when a held position has no price", async () => {
+    // 100 bought at 50 on Jan 15 (cost 5000); the first stored price is 60 on
+    // Feb 15, so there is no price on or before Jan 31.
+    //   Jan: start qty 0 -> startValue 0 (known); end qty 100, no price ->
+    //        endValue unknown. `?? 0` made it 0 and the gain
+    //        0 - 0 + 0 - 5000 = -5000, a loss nobody incurred.
+    //   Feb: start qty 100 at the missing Jan 31 price -> startValue unknown.
+    //        `?? 0` made it 0 and the gain 6000 - 0 + 0 - 0 = +6000.
+    // Realized gain is known (nothing sold): 0.
+    txRepo.find.mockResolvedValue([
+      makeTx({
+        id: "buy",
+        action: InvestmentAction.BUY,
+        transactionDate: "2024-01-15",
+        quantity: 100,
+        price: 50,
+        totalAmount: 5000,
+      }),
+    ]);
+    priceRepo.query.mockResolvedValue(
+      priceRows([{ date: "2024-02-15", price: 60 }]),
+    );
+
+    const result = await service.calculateCapitalGainsByMonth(userId, {
+      startDate: "2024-01-01",
+      endDate: "2024-02-29",
+    });
+
+    const jan = result.find((r) => r.month === "2024-01")!;
+    const feb = result.find((r) => r.month === "2024-02")!;
+    expect(jan.startValue).toBe(0);
+    expect(jan.endValue).toBeNull();
+    expect(jan.buys).toBe(5000);
+    expect(jan.totalCapitalGain).toBeNull();
+    expect(jan.unrealizedGain).toBeNull();
+    expect(jan.realizedGain).toBe(0);
+    expect(feb.startValue).toBeNull();
+    // 100 * 60 = 6000
+    expect(feb.endValue).toBe(6000);
+    expect(feb.totalCapitalGain).toBeNull();
+    expect(feb.unrealizedGain).toBeNull();
+  });
+
   it("reports gains as unknown when the basis carries an unpriced acquisition", async () => {
     // An unpriced BUY joins the position with an unknown cost. `?? 0` replayed
     // it as free, so the eventual SELL reported the full proceeds as confident
