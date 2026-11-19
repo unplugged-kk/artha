@@ -17,21 +17,22 @@ export function maskAutoPayeeName(payeeName: string): string {
 }
 
 /**
- * True when some row in the payload is a transfer whose linked leg belongs to
- * a different user -- the only case a non-acting reader can need masking.
+ * True when some row in the payload is a transfer that needs masking: its
+ * linked leg belongs to a different user, or (under RLS_MODE=enforce) the leg
+ * was removed from the result entirely and only linkedTransactionId remains.
  * This is the interceptor's load-bearing fast path: it must stay a pure
  * payload scan so ordinary list requests never pay a grants query.
  */
 export function payloadHasCrossOwnerTransfer(payload: unknown): boolean {
   return someTransaction(payload, (t) => {
+    if (t.isTransfer !== true) return false;
     const linked = t.linkedTransaction as Record<string, unknown> | undefined;
-    return (
-      t.isTransfer === true &&
-      !!linked &&
-      typeof linked === "object" &&
-      linked.userId !== undefined &&
-      linked.userId !== t.userId
-    );
+    if (!linked || typeof linked !== "object") {
+      return (
+        typeof t.linkedTransactionId === "string" && !!t.linkedTransactionId
+      );
+    }
+    return linked.userId !== undefined && linked.userId !== t.userId;
   });
 }
 
@@ -76,8 +77,23 @@ function maskTransactionRow(
   t: Record<string, any>,
   readable: Set<string>,
 ): void {
+  if (!t.isTransfer) return;
   const linked = t.linkedTransaction as Record<string, any> | undefined;
-  if (!t.isTransfer || !linked) return;
+  if (!linked) {
+    // RLS_MODE=enforce drops a counterpart the reader cannot see; the row
+    // still says a counterpart exists, so show the same stub instead of null.
+    if (typeof t.linkedTransactionId !== "string" || !t.linkedTransactionId) {
+      return;
+    }
+    t.linkedTransaction = {
+      id: t.linkedTransactionId,
+      account: { name: HIDDEN_ACCOUNT_NAME },
+    };
+    if (typeof t.payeeName === "string") {
+      t.payeeName = maskAutoPayeeName(t.payeeName);
+    }
+    return;
+  }
   const otherAccountId: string | undefined = linked.accountId;
   if (!otherAccountId || readable.has(otherAccountId)) return;
 

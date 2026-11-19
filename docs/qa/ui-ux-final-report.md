@@ -108,3 +108,13 @@ The `enforce` stack, the `artha-qa-final` stack (3405) and the earlier `artha-qa
 The reviewer's `return res...` pattern was swept over all of `backend/src`: **0 remaining** (`grep -rnE 'return +(res|response)\.' backend/src --include=*.ts`). The only hit was `ollama.provider.ts:718`, a fetch `Response.ok` boolean, not an Express response.
 
 Regression protection added in `backend/src/auth/auth.controller.spec.ts` (2FA branch): `res.json` now returns the response, as Express does, and the test asserts `login()` resolves to `undefined`. The old `return res.json(...)` would fail this assertion. Controllers specs: 111/111 pass. This test change postdates the `qa-phase2final` image, which therefore does not include it (tests do not ship in the image).
+
+## RLS enforcement follow-up: masking gap fixed, 19 November 2026
+
+`transfer-mask.util.ts` now recognises a transfer whose counterpart RLS removed from the result (`linkedTransactionId` present, `linkedTransaction` null) as needing masking, and stubs it as `{ id: linkedTransactionId, account: { name: "Hidden account" } }` with the payee rewritten to match. This is the same stub the interceptor already produced when the row was visible; no RLS policy was widened and no system-context read was added. It closes the deterministic `joint-accounts.spec.ts:23` failure under `RLS_MODE=enforce` (2/2 pass on `artha-backend:qa-rlsfix`).
+
+TOTP E2E flake: `security.spec.ts` generated codes with `otplib` defaults while the backend verifies with `window: 0`, so a code generated in the last seconds of a 30s step could expire in flight (one 400 "Invalid verification code" in the 208/209 run). `e2e/helpers/totp.ts` is now async and waits for a fresh step when under 3s remain; the backend window is unchanged. `security.spec.ts` passed 6/6 in three consecutive runs.
+
+RLS `enforce` evidence: 208/209 on `artha-backend:qa-rlsfix` with the TOTP flake as the only failure (`candidate-rls-regression2.log`). Later full reruns were aborted by host infrastructure stalls (the background monitor lost capture once; with host load ~10, two tests hung for 7.9 and 12.8 min in teardown, then passed in 4.2s and 1.9s when run alone). So the clean 209/209 under `enforce` is still outstanding, but every individual failure has passed in isolation after the fixes.
+
+Backend unit specs for the mask utility and interceptor: 16/16 and 4/4. Typecheck and Prettier pass.

@@ -54,6 +54,26 @@ describe("transfer-mask.util", () => {
         }),
       ).toBe(false);
     });
+
+    it("detects a transfer whose counterpart RLS removed entirely", () => {
+      expect(
+        payloadHasCrossOwnerTransfer({
+          userId: "u1",
+          isTransfer: true,
+          linkedTransactionId: "t9",
+          linkedTransaction: null,
+        }),
+      ).toBe(true);
+      expect(
+        payloadHasCrossOwnerTransfer([
+          {
+            isTransfer: true,
+            linkedTransactionId: null,
+            linkedTransaction: null,
+          },
+        ]),
+      ).toBe(false);
+    });
   });
 
   describe("maskTransactionsAgainst", () => {
@@ -88,6 +108,27 @@ describe("transfer-mask.util", () => {
       expect(rows[0].payeeName).toBe(`Transfer to ${HIDDEN_ACCOUNT_NAME}`);
       expect(rows[1].linkedTransaction.account.name).toBe("Visible");
       expect(rows[1].payeeName).toBe("Transfer to Visible");
+    });
+
+    it("stubs a counterpart that RLS_ENFORCE did not return", () => {
+      const rows = [
+        {
+          isTransfer: true,
+          payeeName: "Transfer from Private",
+          linkedTransactionId: "t9",
+          linkedTransaction: null,
+        },
+        { isTransfer: false, linkedTransactionId: "t10" },
+      ];
+
+      maskTransactionsAgainst(new Set(), rows);
+
+      expect(rows[0].linkedTransaction).toEqual({
+        id: "t9",
+        account: { name: HIDDEN_ACCOUNT_NAME },
+      });
+      expect(rows[0].payeeName).toBe(`Transfer from ${HIDDEN_ACCOUNT_NAME}`);
+      expect(rows[1]).not.toHaveProperty("linkedTransaction");
     });
   });
 });
