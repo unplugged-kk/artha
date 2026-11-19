@@ -286,7 +286,8 @@ export class AuthController {
         result.user.firstName ?? "",
         result.verificationToken,
       );
-      return res.json({ verificationRequired: true });
+      res.json({ verificationRequired: true });
+      return;
     }
 
     this.setAuthCookies(
@@ -371,12 +372,14 @@ export class AuthController {
 
     // If 2FA is required, return temp token without setting cookie
     if (result.requires2FA) {
-      return res.json({ requires2FA: true, tempToken: result.tempToken });
+      res.json({ requires2FA: true, tempToken: result.tempToken });
+      return;
     }
 
     // Email not verified yet: no cookies, tell the client to prompt a resend.
     if (result.emailNotVerified) {
-      return res.json({ emailNotVerified: true });
+      res.json({ emailNotVerified: true });
+      return;
     }
 
     this.setAuthCookies(

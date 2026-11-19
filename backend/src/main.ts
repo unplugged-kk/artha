@@ -68,26 +68,28 @@ pgUtils.prepareValue = function (val: unknown, seen?: unknown[]): unknown {
   return origPrepareValue(val, seen);
 };
 
-// Suppress Node.js 20 ERR_INTERNAL_ASSERTION in HTTP detachSocket.
+// Suppress ERR_INTERNAL_ASSERTION in HTTP detachSocket.
 // This fires asynchronously when NestJS @Res() handlers throw exceptions,
 // causing a race between the exception filter's response and internal socket
 // cleanup. The response is already sent to the client; only the socket
-// bookkeeping assertion fails. Safe to suppress in dev; does not fire in prod.
-if (process.env.NODE_ENV !== "production") {
-  process.on("uncaughtException", (err: any) => {
-    if (
-      err?.code === "ERR_INTERNAL_ASSERTION" &&
-      err?.stack?.includes("detachSocket")
-    ) {
-      return;
-    }
-    logger.error(
-      "Uncaught exception",
-      err instanceof Error ? err.stack : String(err),
-    );
-    process.exit(1);
-  });
-}
+// bookkeeping assertion fails. It also fires in production (Node 24.22.3)
+// when a @Res() handler returns the Response object and the global
+// ClassSerializerInterceptor walks it after the response finished; the
+// controllers now return void and this guard is defence in depth.
+process.on("uncaughtException", (err: any) => {
+  if (
+    err?.code === "ERR_INTERNAL_ASSERTION" &&
+    err?.stack?.includes("detachSocket")
+  ) {
+    logger.warn("Ignored ERR_INTERNAL_ASSERTION in detachSocket");
+    return;
+  }
+  logger.error(
+    "Uncaught exception",
+    err instanceof Error ? err.stack : String(err),
+  );
+  process.exit(1);
+});
 
 /**
  * Verify the runtime DB role is fit to serve enforced traffic, and exit if not.

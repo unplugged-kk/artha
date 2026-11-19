@@ -460,8 +460,13 @@ describe("AuthController", () => {
       } as any;
       const dto = { email: "test@example.com", password: "password" };
 
-      await controller.login(dto as any, expressReq, res as any);
+      // Express' res.json returns the response; returning it makes Nest's
+      // ClassSerializerInterceptor walk a finished ServerResponse and crash
+      // the process (ERR_INTERNAL_ASSERTION in detachSocket).
+      res.json.mockReturnValue(res);
+      const result = await controller.login(dto as any, expressReq, res as any);
 
+      expect(result).toBeUndefined();
       expect(res.json).toHaveBeenCalledWith({
         requires2FA: true,
         tempToken: "temp-2fa-token",
