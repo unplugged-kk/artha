@@ -210,7 +210,8 @@
     "restoreQueueWaitTimeout": "Upłynął limit czasu oczekiwania na moc przywracania: inne przywracanie nadal trwa. Spróbuj ponownie za chwilę.",
     "restoreTicketUnavailable": "To wdrożenie nie może autoryzować przesyłania kopii do przywrócenia.",
     "invalidNotificationFields": "Nieprawidłowe powiadomienie w kopii zapasowej: tytuł musi być tekstem, a cel i klucz deduplikacji tekstem lub wartością null",
-    "rowsNotRestored": "Nie można przywrócić kopii zapasowej: {{ declined }} z {{ total }} wierszy tabeli {{ table }} jest w konflikcie ze sobą lub z istniejącymi danymi. Niczego nie zmieniono."
+    "rowsNotRestored": "Nie można przywrócić kopii zapasowej: {{ declined }} z {{ total }} wierszy tabeli {{ table }} jest w konflikcie ze sobą lub z istniejącymi danymi. Niczego nie zmieniono.",
+    "referenceOutsideBackup": "Nie można przywrócić kopii zapasowej: {{ table }}.{{ column }} odwołuje się do wiersza, który nie należy do tej kopii zapasowej. Niczego nie zmieniono."
   },
   "budgets": {
     "notFound": "Nie znaleziono budżetu o ID {{ id }}",

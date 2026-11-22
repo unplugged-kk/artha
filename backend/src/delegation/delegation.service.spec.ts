@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from "@nestjs/common";
+import { Not } from "typeorm";
 import * as bcrypt from "bcryptjs";
 import { I18nService } from "nestjs-i18n";
 import { DelegationService, DELEGATE_2FA_REQUIRED } from "./delegation.service";
@@ -1475,12 +1476,15 @@ describe("DelegationService", () => {
       const manager = makeManager();
       manager.findOne
         .mockResolvedValueOnce(lockedUser) // User by email
-        .mockResolvedValueOnce(null); // no existing delegation
-      // Mark as a pure delegate (already someone else's delegate row,
-      // owns no data) so credential management is allowed -- a fresh
-      // self-registered user with no delegate role would not be.
+        .mockResolvedValueOnce({ id: "g1", status: "revoked" }); // this owner's old link
+      // Mark as a pure delegate (already this owner's delegate row, owns no
+      // data, no other owner) so credential management is allowed -- a
+      // fresh self-registered user with no delegate role would not be.
       manager.count.mockImplementation((entity: any, opts: any) => {
-        if (opts?.where?.delegateUserId === DELEGATE_ID)
+        if (
+          opts?.where?.delegateUserId === DELEGATE_ID &&
+          opts?.where?.ownerUserId === undefined
+        )
           return Promise.resolve(1);
         return Promise.resolve(0);
       });
@@ -1664,6 +1668,69 @@ describe("DelegationService", () => {
 
       expect(existing.passwordHash).toBe("USER-CHOSEN");
       expect(res.temporaryPassword).toBeUndefined();
+    });
+
+    describe("existing delegate of another owner", () => {
+      // Owner B adds an email that is already owner A's pure delegate: B
+      // may link the delegation but must never set or rotate A's login.
+      const setup = (passwordHash: string | null) => {
+        usersRepo.findOne.mockResolvedValue({ id: OWNER_ID, email: "own@x.y" });
+        const existing: any = {
+          id: DELEGATE_ID,
+          email: "shared@x.y",
+          oidcSubject: null,
+          role: "user",
+          isDelegateOnly: true,
+          passwordHash,
+          resetToken: null,
+          mustChangePassword: false,
+        };
+        const manager = makeManager();
+        manager.findOne
+          .mockResolvedValueOnce(existing) // User by email
+          .mockResolvedValueOnce(null); // no delegation for this owner yet
+        // One account_delegates row, owned by a different owner.
+        manager.count.mockImplementation((_e: any, opts: any) =>
+          Promise.resolve(opts?.where?.delegateUserId === DELEGATE_ID ? 1 : 0),
+        );
+        installTransactionMock(manager);
+        return { existing, manager };
+      };
+
+      it("does not overwrite the password with an owner-supplied one", async () => {
+        const { existing, manager } = setup("OWNER-A-HASH");
+        const res = await service.createDelegate(OWNER_ID, {
+          email: "shared@x.y",
+          password: "OwnerBWouldSet1!",
+        } as any);
+        expect(existing.passwordHash).toBe("OWNER-A-HASH");
+        expect(res.temporaryPassword).toBeUndefined();
+        const otherOwnerQuery = manager.count.mock.calls.find(
+          ([, o]: any) =>
+            o?.where?.ownerUserId !== undefined &&
+            o?.where?.delegateUserId === DELEGATE_ID,
+        );
+        expect(otherOwnerQuery?.[1].where.ownerUserId).toEqual(Not(OWNER_ID));
+      });
+
+      it("does not set a password or invite token on a passwordless delegate", async () => {
+        emailService.getStatus.mockReturnValue({ configured: true });
+        const { existing } = setup(null);
+        const res = await service.createDelegate(OWNER_ID, {
+          email: "shared@x.y",
+          password: "OwnerBWouldSet1!",
+        } as any);
+        expect(existing.passwordHash).toBeNull();
+        expect(res.temporaryPassword).toBeUndefined();
+
+        const { existing: invited } = setup(null);
+        const res2 = await service.createDelegate(OWNER_ID, {
+          email: "shared@x.y",
+          sendInvite: true,
+        } as any);
+        expect(invited.resetToken).toBeNull();
+        expect(res2.invited).toBe(false);
+      });
     });
 
     it("logs (does not throw) when the invite email fails to send", async () => {

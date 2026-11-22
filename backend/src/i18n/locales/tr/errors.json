@@ -210,7 +210,8 @@
     "restoreQueueWaitTimeout": "Geri yükleme kapasitesi beklenirken zaman aşımı: başka bir geri yükleme hâlâ sürüyor. Birazdan yeniden deneyin.",
     "restoreTicketUnavailable": "Bu kurulum geri yükleme yüklemelerini yetkilendiremiyor.",
     "invalidNotificationFields": "Yedekte geçersiz bildirim: başlık metin olmalıdır; hedef ve tekilleştirme anahtarı metin veya null olmalıdır",
-    "rowsNotRestored": "Yedek geri yüklenemedi: {{ table }} tablosundaki {{ total }} satırın {{ declined }} tanesi birbiriyle veya mevcut verilerle çakışıyor. Hiçbir şey değiştirilmedi."
+    "rowsNotRestored": "Yedek geri yüklenemedi: {{ table }} tablosundaki {{ total }} satırın {{ declined }} tanesi birbiriyle veya mevcut verilerle çakışıyor. Hiçbir şey değiştirilmedi.",
+    "referenceOutsideBackup": "Yedek geri yüklenemedi: {{ table }}.{{ column }} bu yedeğin parçası olmayan bir satıra başvuruyor. Hiçbir şey değiştirilmedi."
   },
   "budgets": {
     "notFound": "{{ id }} kimliğine sahip bütçe bulunamadı",

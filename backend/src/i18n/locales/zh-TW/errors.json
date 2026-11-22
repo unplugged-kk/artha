@@ -210,7 +210,8 @@
     "restoreQueueWaitTimeout": "等待還原處理能力逾時：另一個還原作業仍在進行。請稍後再試。",
     "restoreTicketUnavailable": "此部署無法授權還原上傳。",
     "invalidNotificationFields": "備份中的通知無效：標題必須是文字；目標和去重鍵必須是文字或 null",
-    "rowsNotRestored": "無法還原備份：{{ table }} 的 {{ total }} 列中有 {{ declined }} 列互相衝突或與現有資料衝突。未作任何變更。"
+    "rowsNotRestored": "無法還原備份：{{ table }} 的 {{ total }} 列中有 {{ declined }} 列互相衝突或與現有資料衝突。未作任何變更。",
+    "referenceOutsideBackup": "無法還原備份：{{ table }}.{{ column }} 參照了不屬於此備份的列。未作任何變更。"
   },
   "budgets": {
     "notFound": "找不到 ID 為 {{ id }} 的預算",

@@ -4447,22 +4447,63 @@ describe("BackupService", () => {
       // institution_id must not be inserted directly.
       expect(accountInsert![0]).not.toContain("institution_id");
 
-      // The Phase-3 UPDATE is still guarded; with no institution it sets nothing.
+      // With no institution in the backup, Phase 3 never writes the dangling
+      // id: the EXISTS guard alone would also match another user's
+      // institution carrying that id, so the UPDATE is not issued at all.
       const institutionUpdate = mockQueryRunner.query.mock.calls.find(
         (c: unknown[]) =>
           typeof c[0] === "string" &&
           c[0].includes('UPDATE "accounts"') &&
           c[0].includes('"institution_id"'),
       );
-      expect(institutionUpdate).toBeDefined();
-      expect(institutionUpdate![0]).toContain(
-        'EXISTS (SELECT 1 FROM "institutions"',
+      expect(institutionUpdate).toBeUndefined();
+      expect(
+        mockQueryRunner.query.mock.calls.some((c: unknown[]) =>
+          JSON.stringify(c[1] ?? []).includes(danglingInstitutionId),
+        ),
+      ).toBe(false);
+    });
+
+    it("refuses a backup whose child rows reference another user's rows, before deleting anything", async () => {
+      mockUserRepo.findOne.mockResolvedValue(mockUser);
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      // The catalog reports transaction_splits.transaction_id -> transactions.id.
+      mockQueryRunner.query.mockImplementation(
+        (sql: string, params?: unknown[]) =>
+          String(sql).includes("FROM pg_constraint")
+            ? Promise.resolve([
+                {
+                  table: "transaction_splits",
+                  column: "transaction_id",
+                  referenced_table: "transactions",
+                  referenced_column: "id",
+                },
+              ])
+            : mockQueryHandler(sql, params),
       );
-      // The dangling original id is never reused (no remap target existed).
-      expect(institutionUpdate![1]).toEqual([
-        danglingInstitutionId,
-        insertColumnMap(accountInsert!).id,
-      ]);
+      const victimTransactionId = randomUUID();
+      const crafted = {
+        ...validBackupData,
+        transaction_splits: [
+          {
+            id: randomUUID(),
+            transaction_id: victimTransactionId,
+            amount: -1,
+          },
+        ],
+      };
+
+      await expect(
+        service.restoreData(
+          userId,
+          makeInput({ password: "test", data: crafted }),
+        ),
+      ).rejects.toThrow(/transaction_splits\.transaction_id/);
+
+      const writes = mockQueryRunner.query.mock.calls.filter(([sql]) =>
+        /DELETE FROM|INSERT INTO|UPDATE "/.test(String(sql)),
+      );
+      expect(writes).toEqual([]);
     });
 
     it("base64-decodes institution logo_data (bytea) on restore", async () => {

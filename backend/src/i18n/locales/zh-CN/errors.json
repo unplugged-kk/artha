@@ -210,7 +210,8 @@
     "restoreQueueWaitTimeout": "等待恢复处理能力超时：另一个恢复操作仍在进行。请稍后重试。",
     "restoreTicketUnavailable": "此部署无法授权恢复上传。",
     "invalidNotificationFields": "备份中的通知无效：标题必须是文本；目标和去重键必须是文本或 null",
-    "rowsNotRestored": "无法恢复备份：{{ table }} 的 {{ total }} 行中有 {{ declined }} 行相互冲突或与现有数据冲突。未作任何更改。"
+    "rowsNotRestored": "无法恢复备份：{{ table }} 的 {{ total }} 行中有 {{ declined }} 行相互冲突或与现有数据冲突。未作任何更改。",
+    "referenceOutsideBackup": "无法恢复备份：{{ table }}.{{ column }} 引用了不属于此备份的行。未作任何更改。"
   },
   "budgets": {
     "notFound": "未找到 ID 为 {{ id }} 的预算",

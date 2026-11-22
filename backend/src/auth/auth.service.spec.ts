@@ -400,12 +400,13 @@ describe("AuthService", () => {
       ).rejects.toThrow(ConflictException);
     });
 
-    it("claims an invited (passwordless) delegate instead of duplicating", async () => {
+    it("refuses to claim an invited (passwordless) delegate: only the invite link proves ownership", async () => {
       const invitedDelegate = {
         id: "deleg-1",
         email: "shared@example.com",
         authProvider: "local",
         passwordHash: null,
+        emailVerified: false,
         resetToken: "tok",
         resetTokenExpiry: new Date(),
       };
@@ -414,24 +415,18 @@ describe("AuthService", () => {
       passwordBreachService.isBreached.mockResolvedValue(false);
       usersRepository.save.mockImplementation(async (u: any) => u);
 
-      const result = await service.register({
-        email: "shared@example.com",
-        password: "StrongPass123!",
-        firstName: "Real",
-      });
+      await expect(
+        service.register({
+          email: "shared@example.com",
+          password: "StrongPass123!",
+          firstName: "Attacker",
+        }),
+      ).rejects.toThrow(ConflictException);
 
-      expect(delegationService.isDelegateUser).toHaveBeenCalledWith("deleg-1");
-      expect(invitedDelegate.passwordHash).toBeTruthy();
-      expect(usersRepository.save).toHaveBeenCalledWith(invitedDelegate);
-      // The claim path reuses the existing row: no SERIALIZABLE create
-      // transaction is opened (every other scoped read is transaction(cb)).
-      expect(
-        dataSource.transaction.mock.calls.some(
-          (call) => call[0] === "SERIALIZABLE",
-        ),
-      ).toBe(false);
-      expect(result.accessToken).toBeDefined();
-      expect(result.user).not.toHaveProperty("passwordHash");
+      expect(invitedDelegate.passwordHash).toBeNull();
+      expect(invitedDelegate.emailVerified).toBe(false);
+      expect(invitedDelegate.resetToken).toBe("tok");
+      expect(usersRepository.save).not.toHaveBeenCalled();
     });
 
     it("claims a delegate with a temp password when the correct currentPassword is supplied", async () => {
@@ -631,7 +626,7 @@ describe("AuthService", () => {
         id: "deleg-verify",
         email: "shared-verify@example.com",
         authProvider: "local",
-        passwordHash: null,
+        passwordHash: await bcrypt.hash("Temp-Pw-9!aB", 4),
         emailVerified: false,
         resetToken: "tok",
         resetTokenExpiry: new Date(),
@@ -643,6 +638,7 @@ describe("AuthService", () => {
       await service.register({
         email: "shared-verify@example.com",
         password: "StrongPass123!",
+        currentPassword: "Temp-Pw-9!aB",
       });
 
       expect(invitedDelegate.emailVerified).toBe(true);

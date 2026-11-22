@@ -210,7 +210,8 @@
     "restoreQueueWaitTimeout": "Tempo esgotado à espera da capacidade de restauro: outro restauro ainda está em curso. Tente novamente dentro de um momento.",
     "restoreTicketUnavailable": "Esta instalação não pode autorizar carregamentos de restauro.",
     "invalidNotificationFields": "Notificação inválida na cópia de segurança: o título deve ser texto; o destino e a chave de deduplicação devem ser texto ou null",
-    "rowsNotRestored": "Não foi possível restaurar a cópia de segurança: {{ declined }} de {{ total }} linhas de {{ table }} entram em conflito entre si ou com os dados existentes. Nada foi alterado."
+    "rowsNotRestored": "Não foi possível restaurar a cópia de segurança: {{ declined }} de {{ total }} linhas de {{ table }} entram em conflito entre si ou com os dados existentes. Nada foi alterado.",
+    "referenceOutsideBackup": "Não foi possível restaurar a cópia de segurança: {{ table }}.{{ column }} faz referência a uma linha que não faz parte desta cópia de segurança. Nada foi alterado."
   },
   "budgets": {
     "notFound": "Orçamento com ID {{ id }} não encontrado",

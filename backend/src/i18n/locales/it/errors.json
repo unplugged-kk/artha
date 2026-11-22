@@ -210,7 +210,8 @@
     "restoreQueueWaitTimeout": "Tempo scaduto in attesa della capacità di ripristino: un altro ripristino è ancora in corso. Riprova tra un momento.",
     "restoreTicketUnavailable": "Questa installazione non può autorizzare i caricamenti di ripristino.",
     "invalidNotificationFields": "Notifica del backup non valida: il titolo deve essere testo; la destinazione e la chiave di deduplicazione devono essere testo o null",
-    "rowsNotRestored": "Impossibile ripristinare il backup: {{ declined }} delle {{ total }} righe di {{ table }} sono in conflitto tra loro o con i dati esistenti. Non è stato modificato nulla."
+    "rowsNotRestored": "Impossibile ripristinare il backup: {{ declined }} delle {{ total }} righe di {{ table }} sono in conflitto tra loro o con i dati esistenti. Non è stato modificato nulla.",
+    "referenceOutsideBackup": "Impossibile ripristinare il backup: {{ table }}.{{ column }} fa riferimento a una riga che non fa parte di questo backup. Non è stato modificato nulla."
   },
   "budgets": {
     "notFound": "Budget con ID {{ id }} non trovato",

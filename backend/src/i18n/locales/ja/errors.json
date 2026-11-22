@@ -210,7 +210,8 @@
     "restoreQueueWaitTimeout": "復元処理の空き待ちがタイムアウトしました。別の復元がまだ実行中です。しばらくしてからもう一度お試しください。",
     "restoreTicketUnavailable": "このデプロイでは復元のアップロードを承認できません。",
     "invalidNotificationFields": "バックアップの通知が無効です。タイトルは文字列、リンク先と重複排除キーは文字列または null である必要があります",
-    "rowsNotRestored": "バックアップを復元できませんでした。{{ table }} の {{ total }} 行中 {{ declined }} 行が互いに、または既存のデータと競合しています。変更は行われていません。"
+    "rowsNotRestored": "バックアップを復元できませんでした。{{ table }} の {{ total }} 行中 {{ declined }} 行が互いに、または既存のデータと競合しています。変更は行われていません。",
+    "referenceOutsideBackup": "バックアップを復元できませんでした。{{ table }}.{{ column }} がこのバックアップに含まれていない行を参照しています。変更は行われていません。"
   },
   "budgets": {
     "notFound": "ID {{ id }} の予算が見つかりません",
