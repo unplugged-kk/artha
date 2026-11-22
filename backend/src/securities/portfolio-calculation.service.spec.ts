@@ -495,6 +495,49 @@ describe("PortfolioCalculationService.calculateCapitalGainsByMonth", () => {
     expect(feb.unrealizedGain).toBe(500);
   });
 
+  it("reports boundary values and gains as unknown when a held position has no price", async () => {
+    // 100 bought at 50 on Jan 15 (cost 5000); the first stored price is 60 on
+    // Feb 15, so there is no price on or before Jan 31.
+    //   Jan: start qty 0 -> startValue 0 (known); end qty 100, no price ->
+    //        endValue unknown. `?? 0` made it 0 and the gain
+    //        0 - 0 + 0 - 5000 = -5000, a loss nobody incurred.
+    //   Feb: start qty 100 at the missing Jan 31 price -> startValue unknown.
+    //        `?? 0` made it 0 and the gain 6000 - 0 + 0 - 0 = +6000.
+    // Realized gain is known (nothing sold): 0.
+    txRepo.find.mockResolvedValue([
+      makeTx({
+        id: "buy",
+        action: InvestmentAction.BUY,
+        transactionDate: "2024-01-15",
+        quantity: 100,
+        price: 50,
+        totalAmount: 5000,
+      }),
+    ]);
+    priceRepo.query.mockResolvedValue(
+      priceRows([{ date: "2024-02-15", price: 60 }]),
+    );
+
+    const result = await service.calculateCapitalGainsByMonth(userId, {
+      startDate: "2024-01-01",
+      endDate: "2024-02-29",
+    });
+
+    const jan = result.find((r) => r.month === "2024-01")!;
+    const feb = result.find((r) => r.month === "2024-02")!;
+    expect(jan.startValue).toBe(0);
+    expect(jan.endValue).toBeNull();
+    expect(jan.buys).toBe(5000);
+    expect(jan.totalCapitalGain).toBeNull();
+    expect(jan.unrealizedGain).toBeNull();
+    expect(jan.realizedGain).toBe(0);
+    expect(feb.startValue).toBeNull();
+    // 100 * 60 = 6000
+    expect(feb.endValue).toBe(6000);
+    expect(feb.totalCapitalGain).toBeNull();
+    expect(feb.unrealizedGain).toBeNull();
+  });
+
   it("reports gains as unknown when the basis carries an unpriced acquisition", async () => {
     // An unpriced BUY joins the position with an unknown cost. `?? 0` replayed
     // it as free, so the eventual SELL reported the full proceeds as confident
@@ -3054,5 +3097,86 @@ describe("PortfolioCalculationService.calculateTWR", () => {
     expect(walk).not.toContain(
       "DIVIDEND, INTEREST, CAPITAL_GAIN, SPLIT: no quantity change",
     );
+  });
+});
+
+describe("PortfolioCalculationService.calculateXirr", () => {
+  let service: PortfolioCalculationService;
+  let rawQuery: jest.Mock;
+  let exchangeRateService: { getRateHistory: jest.Mock };
+
+  const daysAgo = (n: number) =>
+    new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  const buyRow = (date: string, accountCurrency: string) => ({
+    date,
+    action: InvestmentAction.BUY,
+    quantity: "10",
+    price: "100",
+    commission: "0",
+    exchange_rate: "1",
+    account_currency: accountCurrency,
+  });
+
+  beforeEach(() => {
+    rawQuery = jest.fn().mockResolvedValue([]);
+    exchangeRateService = { getRateHistory: jest.fn().mockResolvedValue([]) };
+    service = buildService([], exchangeRateService, rawQuery);
+  });
+
+  it("converts each flow from its account currency at the flow's dated rate", async () => {
+    // 10 @ 100 USD bought in a USD account 731 days ago, USD->CAD 1.25 that day:
+    // the contribution is -1250 CAD. Terminal 1500 CAD.
+    //   Right: 1.2^(365/731) - 1; ln 1.2 = 0.1823216, * 0.4993160 = 0.0910361,
+    //   e^0.0910361 = 1.095309 -> 9.5309%.
+    //   Wrong (USD 1000 treated as CAD): 1.5^(365/731) - 1; ln 1.5 = 0.4054651,
+    //   * 0.4993160 = 0.2024552, e^0.2024552 = 1.224405 -> 22.4405%.
+    const buyDate = daysAgo(731);
+    rawQuery.mockResolvedValue([buyRow(buyDate, "USD")]);
+    exchangeRateService.getRateHistory.mockResolvedValue([
+      { fromCurrency: "USD", toCurrency: "CAD", rateDate: buyDate, rate: 1.25 },
+    ]);
+
+    const xirr = await service.calculateXirr("u", ["a"], 1500, "CAD");
+
+    expect(xirr).toBeCloseTo(9.5309, 3);
+  });
+
+  it("returns null when a flow's account currency has no rate to the default", async () => {
+    rawQuery.mockResolvedValue([buyRow(daysAgo(731), "USD")]);
+
+    expect(await service.calculateXirr("u", ["a"], 1500, "CAD")).toBeNull();
+  });
+
+  it("returns null when the flows span less than a year, matching CAGR", async () => {
+    // -1000 200 days ago, +1100 today. Annualised that is
+    //   1.1^(365/200) - 1; ln 1.1 = 0.0953102, * 1.825 = 0.1739411,
+    //   e^0.1739411 = 1.189986 -> 19.00%
+    // -- a 10% gain extrapolated into a yearly rate it never earned.
+    rawQuery.mockResolvedValue([buyRow(daysAgo(200), "CAD")]);
+
+    expect(await service.calculateXirr("u", ["a"], 1100, "CAD")).toBeNull();
+  });
+
+  it("computes once the span reaches 365 days", async () => {
+    // -1000 365 days ago, +1100 today: exactly one year, so r = 10%.
+    rawQuery.mockResolvedValue([buyRow(daysAgo(365), "CAD")]);
+
+    expect(await service.calculateXirr("u", ["a"], 1100, "CAD")).toBeCloseTo(
+      10,
+      6,
+    );
+  });
+
+  it("needs no rate when every flow is already in the default currency", async () => {
+    // -1000 then +1100 after 731 days: 1.1^(365/731) - 1 = 4.8741% (see the
+    // portfolio.service XIRR terminal test for the arithmetic).
+    rawQuery.mockResolvedValue([buyRow(daysAgo(731), "CAD")]);
+
+    expect(await service.calculateXirr("u", ["a"], 1100, "CAD")).toBeCloseTo(
+      4.8741,
+      3,
+    );
+    expect(exchangeRateService.getRateHistory).not.toHaveBeenCalled();
   });
 });

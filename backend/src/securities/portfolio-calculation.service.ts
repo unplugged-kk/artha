@@ -159,8 +159,9 @@ export interface CapitalGainEntry {
    * derived from them.
    *
    * `null` when the security's currency could not be converted into the
-   * account's -- the position's value at each boundary is then unknown, so a
-   * gain measured between them is too. `sells` stays known: it comes from the
+   * account's, or when a non-zero position has no price on or before the
+   * boundary -- the position's value there is then unknown, so a gain
+   * measured across it is too. `sells` stays known: it comes from the
    * amounts and exchange rates stored on each transaction.
    *
    * `realizedGain` and the gains derived from `buys` are additionally `null`
@@ -1517,15 +1518,17 @@ export class PortfolioCalculationService {
 
       for (const { key: periodKey, periodEnd, priceLookupStart } of periods) {
         const startQuantity = state.quantity;
-        const startPrice =
-          this.lookupPrice(group.securityId, priceLookupStart, allPrices) ?? 0;
         // A period whose security currency cannot be converted into the
         // account's has no knowable start or end value; the rate is 1 only when
-        // the two currencies are the same.
-        const startValue =
-          securityToAccountFx === null
-            ? null
-            : startQuantity * startPrice * securityToAccountFx;
+        // the two currencies are the same. Neither has a held position with no
+        // price on or before the boundary: unknown, not worth 0.
+        const boundaryValue = (quantity: number, date: string) => {
+          if (securityToAccountFx === null) return null;
+          if (quantity === 0) return 0;
+          const price = this.lookupPrice(group.securityId, date, allPrices);
+          return price === null ? null : quantity * price * securityToAccountFx;
+        };
+        const startValue = boundaryValue(startQuantity, priceLookupStart);
 
         let buys = 0;
         let sells = 0;
@@ -1601,12 +1604,7 @@ export class PortfolioCalculationService {
         }
 
         const endQuantity = state.quantity;
-        const endPrice =
-          this.lookupPrice(group.securityId, periodEnd, allPrices) ?? 0;
-        const endValue =
-          securityToAccountFx === null
-            ? null
-            : endQuantity * endPrice * securityToAccountFx;
+        const endValue = boundaryValue(endQuantity, periodEnd);
 
         // Unknown boundary values -- or an incomplete `buys` -- make the
         // capital gain unknown rather than equal to the known cash movements.
@@ -2546,9 +2544,11 @@ export class PortfolioCalculationService {
    * XIRR over the portfolio's own dated cash flows plus what it is worth now.
    *
    * The flows are the investment ledger's external cash movements, converted at
-   * **each row's own** exchange rate -- the same `* exchange_rate` convention the
-   * existing flow aggregate uses, so a two-year-old contribution is discounted at
-   * the rate that was actually paid rather than today's. The sign comes from
+   * **each row's own** exchange rate into the account's currency -- the same
+   * `* exchange_rate` convention the existing flow aggregate uses -- and then
+   * into `defaultCurrency` at the stored daily rate for the row's date, so a
+   * two-year-old contribution is discounted at the rate that applied then
+   * rather than today's. A flow with no such rate makes the result null. The sign comes from
    * `computeInvestmentCashImpact`, the one authority for it, which is also what
    * keeps a bonus (no cash), a transfer (no external cash) and a fee (cash out,
    * no shares) correct here without restating any of those rules.
@@ -2558,8 +2558,8 @@ export class PortfolioCalculationService {
    * already performed.
    *
    * Returns null -- never an approximation -- when the terminal value is unknown,
-   * when there is no account to report on, or when the series has no solvable
-   * rate. A caller shows "not computable" rather than a number it cannot stand
+   * when there is no account to report on, when the flows span less than 365
+   * days (the floor CAGR applies), or when the series has no solvable rate. A caller shows "not computable" rather than a number it cannot stand
    * behind.
    *
    * Known limitation, stated rather than hidden: a REDEEM whose accrued interest
@@ -2571,6 +2571,7 @@ export class PortfolioCalculationService {
     userId: string,
     accountIds: string[],
     terminalValue: number | null,
+    defaultCurrency: string,
   ): Promise<number | null> {
     if (terminalValue === null || !Number.isFinite(terminalValue)) return null;
     if (accountIds.length === 0) return null;
@@ -2582,6 +2583,7 @@ export class PortfolioCalculationService {
       price: string | null;
       commission: string | null;
       exchange_rate: string | null;
+      account_currency: string;
     }[] = await withScopedDb(this.dataSource, (m) =>
       m.query(
         `SELECT it.transaction_date::text AS date,
@@ -2589,8 +2591,10 @@ export class PortfolioCalculationService {
                 it.quantity,
                 it.price,
                 it.commission,
-                it.exchange_rate
+                it.exchange_rate,
+                a.currency_code AS account_currency
            FROM investment_transactions it
+           JOIN accounts a ON a.id = it.account_id
           WHERE it.user_id = $1
             AND it.account_id = ANY($2)
             AND it.transaction_date <= CURRENT_DATE
@@ -2599,6 +2603,19 @@ export class PortfolioCalculationService {
         [userId, accountIds],
       ),
     );
+
+    // `exchange_rate` takes a row into its account's currency; the terminal is
+    // in the default currency, so each flow takes a second, dated hop there.
+    const foreign = rows.filter((r) => r.account_currency !== defaultCurrency);
+    const rateIndex =
+      foreign.length > 0
+        ? await this.buildDailyRateIndex(
+            foreign.map((r) => r.account_currency),
+            defaultCurrency,
+            addDaysIso(foreign[0].date, -14),
+            new Date().toISOString().slice(0, 10),
+          )
+        : (new Map() as DailyRateIndex);
 
     const flows: CashFlow[] = [];
     for (const row of rows) {
@@ -2609,14 +2626,38 @@ export class PortfolioCalculationService {
         Number(row.commission ?? 0),
       );
       const rate = Number(row.exchange_rate ?? 1);
-      const amount = roundMoney(impact * rate);
+      const accountAmount = impact * rate;
       // Zero has no effect on the series: a bonus, a transfer or a reinvest
       // moves shares without moving external cash.
-      if (!Number.isFinite(amount) || amount === 0) continue;
-      flows.push({ date: row.date, amount });
+      if (!Number.isFinite(accountAmount) || accountAmount === 0) continue;
+      let toDefault = 1;
+      if (row.account_currency !== defaultCurrency) {
+        const dated = this.resolveDailyRate(
+          rateIndex,
+          row.account_currency,
+          defaultCurrency,
+          row.date,
+        );
+        // A flow that cannot be put in the terminal's currency makes the rate
+        // unknowable, not one computed at par.
+        if (dated === undefined || !(dated > 0)) return null;
+        toDefault = dated;
+      }
+      flows.push({
+        date: row.date,
+        amount: roundMoney(accountAmount * toDefault),
+      });
     }
 
     const today = new Date().toISOString().slice(0, 10);
+    // Same floor as CAGR: annualising under a year extrapolates a few days of
+    // movement into a yearly rate. Rows are date-ordered, so flows[0] is earliest.
+    if (
+      flows.length === 0 ||
+      (Date.parse(today) - Date.parse(flows[0].date)) / 86_400_000 < 365
+    ) {
+      return null;
+    }
     flows.push({ date: today, amount: roundMoney(terminalValue) });
 
     return calculateXirrPercent(flows);
