@@ -21,6 +21,7 @@ import {
   DataSourceMock,
 } from "../test-helpers/scoped-db-testing";
 import { lockAccountsForBalanceWrite } from "../common/db/locks";
+import { requestContextStorage } from "../common/request-context";
 
 jest.mock("../common/db/scoped-db", () => {
   const helpers = jest.requireActual("../test-helpers/scoped-db-testing");
@@ -1212,6 +1213,86 @@ describe("NetWorthService", () => {
       spy.mockRestore();
       warnSpy.mockRestore();
     });
+  });
+
+  describe("request-local default dates", () => {
+    beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(new Date("2026-12-31T20:00:00Z"));
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it.each([
+      ["Asia/Kolkata", "2026-01-01", "2027-01-01"],
+      ["America/Los_Angeles", "2025-12-01", "2026-12-31"],
+      ["UTC", "2025-12-01", "2026-12-31"],
+    ])(
+      "uses the same %s calendar date for both history bounds",
+      async (timezone, start, end) => {
+        const spy = jest
+          .spyOn(service, "getMonthlyNetWorth")
+          .mockResolvedValue([]);
+        await requestContextStorage.run({ timezone }, () =>
+          service.getLlmHistory("user-1"),
+        );
+        expect(spy).toHaveBeenCalledWith("user-1", start, end);
+        spy.mockRestore();
+      },
+    );
+
+    it("uses the previous local day and month west of UTC", async () => {
+      jest.setSystemTime(new Date("2027-01-01T00:30:00Z"));
+      const spy = jest
+        .spyOn(service, "getMonthlyNetWorth")
+        .mockResolvedValue([]);
+      await requestContextStorage.run({ timezone: "America/Los_Angeles" }, () =>
+        service.getLlmHistory("user-1"),
+      );
+      expect(spy).toHaveBeenCalledWith("user-1", "2025-12-01", "2026-12-31");
+      spy.mockRestore();
+    });
+
+    it.each(["daily", "breakdown"] as const)(
+      "%s investment history includes the request-local current day",
+      async (kind) => {
+        reportQuery.mockResolvedValueOnce([
+          {
+            id: "brok-1",
+            account_type: "INVESTMENT",
+            account_sub_type: "INVESTMENT_BROKERAGE",
+            currency_code: "USD",
+            opening_balance: 0,
+          },
+        ]);
+        const dates = await requestContextStorage.run(
+          { timezone: "Asia/Kolkata" },
+          async () => {
+            if (kind === "daily") {
+              return (
+                await service.getDailyInvestments("user-1", "2026-12-31")
+              ).map((p) => p.date);
+            }
+            return (
+              await service.getInvestmentBreakdown("user-1", {
+                granularity: "daily",
+                startDate: "2026-12-31",
+              })
+            ).points.map((p) => p.date);
+          },
+        );
+        expect(dates).toEqual(["2026-12-31", "2027-01-01"]);
+      },
+    );
+
+    it.each(["getMonthlyNetWorth", "getMonthlyInvestments"] as const)(
+      "%s includes the request-local current month by default",
+      async (method) => {
+        mabRepository.count.mockResolvedValue(5);
+        await requestContextStorage.run({ timezone: "Asia/Kolkata" }, () =>
+          service[method]("user-1"),
+        );
+        expect(reportQuery.mock.calls[0][1][2]).toBe("2027-01-01");
+      },
+    );
   });
 
   describe("getLlmHistory", () => {

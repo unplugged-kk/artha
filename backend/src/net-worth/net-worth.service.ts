@@ -31,7 +31,7 @@ import { UserPreference } from "../users/entities/user-preference.entity";
 import { convertWithRateLookup } from "../common/currency-conversion.util";
 import { FxAggregate } from "../common/fx-aggregate";
 import { applyActionToQuantity } from "../securities/investment-replay.util";
-import { addDaysYMD, formatDateYMDLocal } from "../common/date-utils";
+import { addDaysYMD, formatDateYMDLocal, todayYMD } from "../common/date-utils";
 import { positionCloseAsOf, PricePoint } from "./position-price.util";
 import { preferredCurrency } from "../common/default-currency.util";
 import {
@@ -543,14 +543,10 @@ export class NetWorthService {
       missingRatePairs: string[];
     }[]
   > {
-    const today = new Date();
-    // Local components in, local components out: toISOString named the last day
-    // of the previous month east of UTC.
-    const defaultStart = formatDateYMDLocal(
-      new Date(today.getFullYear() - 1, today.getMonth(), 1),
-    );
+    const today = todayYMD();
+    const defaultStart = `${Number(today.slice(0, 4)) - 1}${today.slice(4, 7)}-01`;
     const resolvedStart = startDate || defaultStart;
-    const resolvedEnd = endDate || today.toISOString().substring(0, 10);
+    const resolvedEnd = endDate || today;
     return this.getMonthlyNetWorth(userId, resolvedStart, resolvedEnd);
   }
 
@@ -588,7 +584,7 @@ export class NetWorthService {
     const defaultCurrency = preferredCurrency(pref);
 
     const start = startDate || "1990-01-01";
-    const end = endDate || new Date().toISOString().slice(0, 10);
+    const end = endDate || todayYMD();
 
     // Own rows keep the owner-side exclude_from_net_worth predicate; joint
     // rows are governed solely by the pre-filtered scope (see
@@ -778,7 +774,7 @@ export class NetWorthService {
     const defaultCurrency = displayCurrency || preferredCurrency(pref);
 
     const start = startDate || "1990-01-01";
-    const end = endDate || new Date().toISOString().slice(0, 10);
+    const end = endDate || todayYMD();
 
     let accountFilter = "";
     const params: any[] = [userId, start, end];
@@ -1127,7 +1123,7 @@ export class NetWorthService {
     );
     const defaultCurrency = displayCurrency || preferredCurrency(pref);
 
-    const end = endDate || new Date().toISOString().slice(0, 10);
+    const end = endDate || todayYMD();
 
     let accountFilter = "";
     const acctParams: any[] = [userId];
@@ -1460,7 +1456,7 @@ export class NetWorthService {
     );
     const defaultCurrency = opts.displayCurrency || preferredCurrency(pref);
 
-    const end = opts.endDate || new Date().toISOString().slice(0, 10);
+    const end = opts.endDate || todayYMD();
 
     const empty: InvestmentBreakdown = {
       granularity,
