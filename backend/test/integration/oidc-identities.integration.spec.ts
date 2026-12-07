@@ -12,7 +12,7 @@ import {
 } from "@/auth/entities/user-identity.entity";
 import { User } from "@/users/entities/user.entity";
 import { UserPreference } from "@/users/entities/user-preference.entity";
-import { withUserContext } from "@/common/db/with-context";
+import { withSystemContext, withUserContext } from "@/common/db/with-context";
 import {
   createIntegrationModule,
   createTestUserDirect,
@@ -74,6 +74,10 @@ describe("OIDC identities (PostgreSQL)", () => {
 
   const identityRows = (userId: string) =>
     dataSource.getRepository(UserIdentity).find({ where: { userId } });
+
+  // The OIDC link callback attaches identities before there is a session.
+  const attachFromCallback = (userId: string, subject: string) =>
+    withSystemContext(() => identities.attach(userId, ISSUER, subject));
 
   describe("login resolution", () => {
     it("creates an SSO account and its identity, and finds it again by (issuer, subject)", async () => {
@@ -268,7 +272,7 @@ describe("OIDC identities (PostgreSQL)", () => {
       );
       expect(single.user.email).toBe(changed);
 
-      await identities.attach(user.id, ISSUER, unique("linkedin|second"));
+      await attachFromCallback(user.id, unique("linkedin|second"));
       const multi = await auth.findOrCreateOidcUser(
         {
           sub,
@@ -286,7 +290,7 @@ describe("OIDC identities (PostgreSQL)", () => {
     it("attaches a new identity, and that identity then signs in to the same account", async () => {
       const user = await createTestUserDirect(dataSource);
       const sub = unique("google-oauth2|linked");
-      expect(await identities.attach(user.id, ISSUER, sub)).toBe("linked");
+      expect(await attachFromCallback(user.id, sub)).toBe("linked");
       const login = await auth.findOrCreateOidcUser(
         { sub, email: user.email, email_verified: true },
         false,
@@ -294,18 +298,14 @@ describe("OIDC identities (PostgreSQL)", () => {
       );
       expect(login.user.id).toBe(user.id);
       expect(login.user.authProvider).toBe("local");
-      expect(await identities.attach(user.id, ISSUER, sub)).toBe(
-        "already_linked",
-      );
+      expect(await attachFromCallback(user.id, sub)).toBe("already_linked");
     });
 
     it("refuses an identity that already belongs to another account", async () => {
       const sub = unique("google-oauth2|taken");
       await auth.findOrCreateOidcUser({ sub }, true, ISSUER);
       const other = await createTestUserDirect(dataSource);
-      expect(await identities.attach(other.id, ISSUER, sub)).toBe(
-        "identity_in_use",
-      );
+      expect(await attachFromCallback(other.id, sub)).toBe("identity_in_use");
       expect(await identityRows(other.id)).toEqual([]);
     });
 
@@ -316,14 +316,12 @@ describe("OIDC identities (PostgreSQL)", () => {
         .getRepository(User)
         .update(holder.id, { oidcSubject: sub });
       const other = await createTestUserDirect(dataSource);
-      expect(await identities.attach(other.id, ISSUER, sub)).toBe(
-        "identity_in_use",
-      );
+      expect(await attachFromCallback(other.id, sub)).toBe("identity_in_use");
     });
 
     it("lists only the caller's identities, under the caller's RLS context", async () => {
       const user = await createTestUserDirect(dataSource);
-      await identities.attach(user.id, ISSUER, unique("google-oauth2|list"));
+      await attachFromCallback(user.id, unique("google-oauth2|list"));
       const listed = await withUserContext(user.id, () =>
         identities.list(user.id),
       );
@@ -343,7 +341,7 @@ describe("OIDC identities (PostgreSQL)", () => {
     it("removes an identity from a password account, and that identity no longer signs in", async () => {
       const user = await createTestUserDirect(dataSource);
       const sub = unique("google-oauth2|unlink");
-      await identities.attach(user.id, ISSUER, sub);
+      await attachFromCallback(user.id, sub);
       const [row] = await identityRows(user.id);
       await withUserContext(user.id, () => identities.unlink(user.id, row.id));
       expect(await identityRows(user.id)).toEqual([]);
@@ -372,7 +370,7 @@ describe("OIDC identities (PostgreSQL)", () => {
     it("does not count a password while local login is disabled", async () => {
       config.LOCAL_AUTH_ENABLED = "false";
       const user = await createTestUserDirect(dataSource);
-      await identities.attach(user.id, ISSUER, unique("google-oauth2|sole"));
+      await attachFromCallback(user.id, unique("google-oauth2|sole"));
       const [row] = await identityRows(user.id);
       await expect(
         withUserContext(user.id, () => identities.unlink(user.id, row.id)),
@@ -382,7 +380,7 @@ describe("OIDC identities (PostgreSQL)", () => {
     it("clears users.oidc_subject so the column fallback cannot sign the identity back in", async () => {
       const sub = unique("google-oauth2|first");
       const { user } = await auth.findOrCreateOidcUser({ sub }, true, ISSUER);
-      await identities.attach(user.id, ISSUER, unique("linkedin|keep"));
+      await attachFromCallback(user.id, unique("linkedin|keep"));
       const removed = (await identityRows(user.id)).find(
         (row) => row.subject === sub,
       )!;
@@ -399,7 +397,7 @@ describe("OIDC identities (PostgreSQL)", () => {
 
     it("cannot remove another account's identity", async () => {
       const owner = await createTestUserDirect(dataSource);
-      await identities.attach(owner.id, ISSUER, unique("google-oauth2|mine"));
+      await attachFromCallback(owner.id, unique("google-oauth2|mine"));
       const [row] = await identityRows(owner.id);
       const attacker = await createTestUserDirect(dataSource);
       await expect(
