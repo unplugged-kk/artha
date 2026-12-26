@@ -17,6 +17,7 @@ import {
   ApiBearerAuth,
 } from "@nestjs/swagger";
 import { AuthGuard } from "@nestjs/passport";
+import { SyntheticOnlyGuard } from "../../common/guards/synthetic-only.guard";
 import { SmsIntakeService } from "./sms-intake.service";
 import { SmsSenderRegistryService } from "./sms-sender-registry.service";
 import { ParseSmsDto } from "./dto/parse-sms.dto";
@@ -34,7 +35,7 @@ import { BankMetadata } from "./parsers/bank-sender-registry.data";
 
 @ApiTags("Import - SMS")
 @ApiBearerAuth()
-@UseGuards(AuthGuard("jwt"))
+@UseGuards(AuthGuard("jwt"), SyntheticOnlyGuard)
 @Controller("import/sms")
 export class SmsIntakeController {
   constructor(

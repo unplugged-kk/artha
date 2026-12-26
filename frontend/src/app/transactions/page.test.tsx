@@ -170,6 +170,24 @@ vi.mock('@/lib/transactions', () => ({
     // Used by the payee/category info widgets that mount on single-entity filters
     getGroupedTotals: vi.fn().mockResolvedValue([]),
     getRecurringCharges: vi.fn().mockResolvedValue([]),
+    // Ordinary summary endpoints the widgets and dashboard charts call on mount.
+    // Null/empty means "nothing to show yet", which the widgets already handle.
+    getOrdinarySummary: vi.fn().mockResolvedValue(null),
+    getOrdinaryPayeeSummary: vi.fn().mockResolvedValue(null),
+    getOrdinaryCategoryBreakdown: vi.fn().mockResolvedValue({
+      categories: [],
+      fxComplete: true,
+      missingCurrencies: [],
+      missingRatePairs: [],
+      totalSpending: 0,
+      currency: 'USD',
+    }),
+    getOrdinaryPeriodSeries: vi.fn().mockResolvedValue({
+      periods: [],
+      fxComplete: true,
+      missingCurrencies: [],
+      missingRatePairs: [],
+    }),
     // The register marks rows overdue for reconciliation from this summary.
     // Default: no account has anything outstanding, so no row is marked.
     getStaleUnreconciled: vi.fn().mockResolvedValue({

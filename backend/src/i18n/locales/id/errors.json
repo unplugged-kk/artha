@@ -245,6 +245,7 @@
     "csrfMissing": "Token CSRF tidak ada",
     "csrfInvalid": "Token CSRF tidak valid",
     "demoModeRestricted": "Tindakan ini tidak tersedia dalam mode demo.",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "Layanan belum siap",
     "oauthProviderNotInitialized": "Penyedia OAuth belum diinisialisasi",
     "invalidCurrencyCode": "Kode mata uang tidak valid: {{ code }}"

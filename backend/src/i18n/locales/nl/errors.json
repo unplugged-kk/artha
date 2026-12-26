@@ -245,6 +245,7 @@
     "csrfMissing": "CSRF-token ontbreekt",
     "csrfInvalid": "Ongeldig CSRF-token",
     "demoModeRestricted": "Deze actie is niet beschikbaar in de demomodus.",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "Service niet gereed",
     "oauthProviderNotInitialized": "OAuth-provider niet geïnitialiseerd",
     "invalidCurrencyCode": "Ongeldige valutacode: {{ code }}"

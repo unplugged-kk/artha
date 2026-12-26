@@ -6,7 +6,7 @@ import { ScheduledTransaction } from '@/types/scheduled-transaction';
 
 vi.mock('@/lib/transactions', () => ({
   transactionsApi: {
-    getSummary: vi.fn(),
+    getOrdinarySummary: vi.fn(),
     getGroupedTotals: vi.fn(),
   },
 }));
@@ -84,19 +84,16 @@ async function renderWidget(props: Partial<Parameters<typeof CategoryInfoWidget>
   return result!;
 }
 
+const ordinary = {
+  currency: 'CAD', fxComplete: true, missingCurrencies: [], missingRatePairs: [],
+  ordinaryIncome: 0, ordinaryExpenses: 800, netOrdinaryCashFlow: -800,
+  ordinaryTransactionCount: 20, grossMovement: 800, unclassifiedCredits: 0, byCurrency: {},
+};
+
 describe('CategoryInfoWidget', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockedTransactions.getSummary.mockResolvedValue({
-      totalIncome: 0,
-      totalExpenses: 800,
-      netCashFlow: -800,
-      transactionCount: 20,
-      lastTransactionDate: '2026-06-20',
-      byCurrency: {
-        CAD: { totalIncome: 0, totalExpenses: 800, netCashFlow: -800, transactionCount: 20 },
-      },
-    });
+    mockedTransactions.getOrdinarySummary.mockResolvedValue(ordinary);
     mockedTransactions.getGroupedTotals.mockImplementation(async ({ groupBy }) =>
       groupBy === 'payee'
         ? [
@@ -124,51 +121,35 @@ describe('CategoryInfoWidget', () => {
     expect(screen.getByText('Expense')).toBeInTheDocument();
     expect(screen.getByText('Total Spent')).toBeInTheDocument();
     expect(screen.getByText('CAD 800.00')).toBeInTheDocument();
-    expect(mockedTransactions.getSummary).toHaveBeenCalledWith(
+    expect(mockedTransactions.getOrdinarySummary).toHaveBeenCalledWith(
       expect.objectContaining({ categoryIds: ['c-1'] }),
     );
   });
 
-  // Issue #1125: the headline read the gross debits, so a refund filed against
-  // the category left it disagreeing with the register's own balance for the
-  // same filter.
-  it('nets a credit filed against an expense category out of the headline', async () => {
-    mockedTransactions.getSummary.mockResolvedValue({
-      totalIncome: 6.18,
-      totalExpenses: 23212.25,
-      netCashFlow: -23206.07,
-      transactionCount: 41,
-      lastTransactionDate: '2026-06-20',
-      byCurrency: {
-        CAD: {
-          totalIncome: 6.18,
-          totalExpenses: 23212.25,
-          netCashFlow: -23206.07,
-          transactionCount: 41,
-        },
-      },
+  it('shows the backend signed expense and averages gross movement over ordinary rows', async () => {
+    mockedTransactions.getOrdinarySummary.mockResolvedValue({
+      ...ordinary, ordinaryExpenses: -30, netOrdinaryCashFlow: 30,
+      ordinaryTransactionCount: 2, grossMovement: 130,
     });
     await renderWidget();
+    expect(screen.getByText('CAD -30.00')).toBeInTheDocument();
+    expect(screen.getByText('CAD 65.00')).toBeInTheDocument();
+  });
 
-    expect(screen.getByText('CAD 23206.07')).toBeInTheDocument();
-    expect(screen.queryByText('CAD 23212.25')).not.toBeInTheDocument();
+  it('withholds converted summary figures and names missing rates', async () => {
+    mockedTransactions.getOrdinarySummary.mockResolvedValue({
+      ...ordinary, fxComplete: false, missingCurrencies: ['USD'], missingRatePairs: ['USD->CAD'],
+      ordinaryIncome: null, ordinaryExpenses: null, netOrdinaryCashFlow: null, grossMovement: null,
+    });
+    await renderWidget();
+    expect(screen.getByText(/USD->CAD/)).toBeInTheDocument();
+    expect(screen.queryByText('CAD 800.00')).not.toBeInTheDocument();
   });
 
   it('nets a debit filed against an income category out of the headline', async () => {
-    mockedTransactions.getSummary.mockResolvedValue({
-      totalIncome: 5000,
-      totalExpenses: 250,
-      netCashFlow: 4750,
-      transactionCount: 4,
-      lastTransactionDate: '2026-06-20',
-      byCurrency: {
-        CAD: {
-          totalIncome: 5000,
-          totalExpenses: 250,
-          netCashFlow: 4750,
-          transactionCount: 4,
-        },
-      },
+    mockedTransactions.getOrdinarySummary.mockResolvedValue({
+      ...ordinary, ordinaryIncome: 4750, ordinaryExpenses: 0, netOrdinaryCashFlow: 4750,
+      ordinaryTransactionCount: 4, grossMovement: 5250,
     });
     await renderWidget({ category: makeCategory({ isIncome: true }) });
 
@@ -266,7 +247,7 @@ describe('CategoryInfoWidget', () => {
 
   it('refetches the summary when refreshKey changes', async () => {
     const { rerender } = await renderWidget({ refreshKey: 0 });
-    expect(mockedTransactions.getSummary).toHaveBeenCalledTimes(1);
+    expect(mockedTransactions.getOrdinarySummary).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       rerender(
@@ -281,7 +262,7 @@ describe('CategoryInfoWidget', () => {
       );
     });
 
-    expect(mockedTransactions.getSummary).toHaveBeenCalledTimes(2);
+    expect(mockedTransactions.getOrdinarySummary).toHaveBeenCalledTimes(2);
   });
 
   it('surfaces the next scheduled transaction in the category subtree', async () => {
@@ -307,13 +288,8 @@ describe('CategoryInfoWidget', () => {
   });
 
   it('shows the empty state and description when the period has no transactions', async () => {
-    mockedTransactions.getSummary.mockResolvedValue({
-      totalIncome: 0,
-      totalExpenses: 0,
-      netCashFlow: 0,
-      transactionCount: 0,
-      lastTransactionDate: null,
-      byCurrency: {},
+    mockedTransactions.getOrdinarySummary.mockResolvedValue({
+      ...ordinary, ordinaryExpenses: 0, netOrdinaryCashFlow: 0, ordinaryTransactionCount: 0, grossMovement: 0,
     });
     mockedTransactions.getGroupedTotals.mockResolvedValue([]);
     mockedBudgets.getCategoryBudgetStatus.mockResolvedValue({});

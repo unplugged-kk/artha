@@ -5,7 +5,9 @@
   "description": "Workspace-level tooling for artha (husky, lint-staged). Backend and frontend each have their own package.json.",
   "license": "AGPL-3.0-only",
   "scripts": {
-    "prepare": "husky"
+    "prepare": "husky",
+    "quality": "node scripts/quality-runner.mjs",
+    "quality:test": "node --test scripts/quality-runner.test.mjs"
   },
   "devDependencies": {
     "husky": "^9.1.7",

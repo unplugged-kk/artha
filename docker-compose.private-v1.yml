@@ -1,0 +1,92 @@
+# Apply after docker-compose.prod.yml and docker-compose.cloudflare.yml.
+# Supply digest-pinned image references from the reviewed release manifest.
+services:
+  postgres:
+    image: ${ARTHA_POSTGRES_IMAGE:?set the reviewed PostgreSQL image}
+    container_name: !reset null
+    networks: !override [private-db]
+    mem_limit: 1g
+    cpus: 2
+
+  migrate:
+    image: ${ARTHA_BACKEND_IMAGE:?set the reviewed backend image}
+    command: ["sh", "-ec", "node dist/db-init.js && exec node dist/db-migrate.js"]
+    restart: "no"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_NAME: ${POSTGRES_DB:?set the synthetic production database name}
+      DATABASE_USER: ${POSTGRES_USER:?set the bootstrap database role}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?set the bootstrap database password}
+      DATABASE_APP_USER: ${DATABASE_APP_USER:?set the restricted database role}
+      DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD:?set the restricted database role password}
+      RLS_MODE: enforce
+    networks: [private-db]
+    mem_limit: 768m
+    cpus: 1
+
+  backend:
+    image: ${ARTHA_BACKEND_IMAGE:?set the reviewed backend image}
+    container_name: !reset null
+    command: ["node", "dist/main.js"]
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_USER: !reset null
+      DATABASE_PASSWORD: !reset null
+      RLS_MODE: enforce
+      DATABASE_APP_USER: ${DATABASE_APP_USER:?set the restricted database role}
+      DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD:?set the restricted database role password}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:?set the confirmed private HTTPS URL}
+      CORS_ORIGIN: ${PUBLIC_APP_URL:?set the confirmed private HTTPS URL}
+      JWT_SECRET: ${JWT_SECRET:?set the signed session secret}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set the encryption key}
+      AI_ENCRYPTION_KEY: ""
+      AI_DEFAULT_PROVIDER: ""
+      AI_DEFAULT_MODEL: ""
+      AI_DEFAULT_API_KEY: ""
+      AI_DEFAULT_BASE_URL: ""
+      DEMO_MODE: "false"
+      SYNTHETIC_ONLY: "true"
+      REGISTRATION_ENABLED: "false"
+      DISABLE_HTTPS_HEADERS: "false"
+    volumes: !override
+      - ${BACKUP_HOST_DIR:?set a dedicated synthetic backup directory}:${BACKUP_CONTAINER_DIR:-/data/backups}
+      - ${ATTACHMENT_HOST_DIR:?set a dedicated synthetic attachment directory}:${ATTACHMENT_CONTAINER_DIR:-/data/attachments}
+    networks: [artha-network, private-db]
+    mem_limit: 1536m
+    cpus: 2
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:' + (process.env.PORT || 3000) + '/api/v1/health/ready').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+
+  frontend:
+    image: ${ARTHA_FRONTEND_IMAGE:?set the reviewed frontend image}
+    container_name: !reset null
+    environment:
+      DISABLE_HTTPS_HEADERS: "false"
+    mem_limit: 512m
+    cpus: 1
+
+  cloudflared:
+    profiles: [private-edge]
+    image: ${ARTHA_TUNNEL_IMAGE:?set the reviewed cloudflared image}
+    depends_on:
+      frontend:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.5
+
+networks:
+  private-db:
+    internal: true

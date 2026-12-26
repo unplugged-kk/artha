@@ -245,6 +245,7 @@
     "csrfMissing": "CSRF 토큰이 없습니다",
     "csrfInvalid": "유효하지 않은 CSRF 토큰입니다",
     "demoModeRestricted": "이 작업은 데모 모드에서 사용할 수 없습니다.",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "서비스가 준비되지 않았습니다",
     "oauthProviderNotInitialized": "OAuth 공급자가 초기화되지 않았습니다",
     "invalidCurrencyCode": "잘못된 통화 코드: {{ code }}"

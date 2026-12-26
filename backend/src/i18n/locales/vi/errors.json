@@ -245,6 +245,7 @@
     "csrfMissing": "Thiếu mã thông báo CSRF",
     "csrfInvalid": "Mã thông báo CSRF không hợp lệ",
     "demoModeRestricted": "Hành động này không khả dụng trong chế độ trình diễn.",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "Dịch vụ chưa sẵn sàng",
     "oauthProviderNotInitialized": "Nhà cung cấp OAuth chưa được khởi tạo",
     "invalidCurrencyCode": "Mã tiền tệ không hợp lệ: {{ code }}"

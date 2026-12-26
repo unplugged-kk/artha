@@ -111,7 +111,7 @@ export function IncomeVsExpensesReport() {
 
   const { start: rangeStart, end: rangeEnd } = resolvedRange;
 
-  const { data: response, isLoading, error, reload } = useReportData(
+  const { data: loaded, isLoading, error, reload } = useReportData(
     () =>
       isValid
         ? builtInReportsApi.getIncomeVsExpenses({
@@ -121,6 +121,7 @@ export function IncomeVsExpensesReport() {
         : Promise.resolve(null),
     [isValid, rangeStart, rangeEnd],
   );
+  const response = isLoading || error ? null : loaded;
 
   // Map response to chart data. `name` must be unique across the dataset
   // (used as the XAxis category key); a non-unique value like "May" causes
@@ -318,7 +319,7 @@ export function IncomeVsExpensesReport() {
             <Skeleton className="h-96 w-full" />
           </div>
         ) : error ? (
-          <ReportError onRetry={reload} />
+          <ReportError error={error} onRetry={reload} />
         ) : chartData.length === 0 ? (
           <p className="text-gray-500 dark:text-gray-400 text-center py-8">
             {t('incomeVsExpenses.noData')}

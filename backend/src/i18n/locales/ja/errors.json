@@ -245,6 +245,7 @@
     "csrfMissing": "CSRFトークンがありません",
     "csrfInvalid": "無効なCSRFトークンです",
     "demoModeRestricted": "このアクションはデモモードでは使用できません。",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "サービスが準備できていません",
     "oauthProviderNotInitialized": "OAuthプロバイダーが初期化されていません",
     "invalidCurrencyCode": "無効な通貨コード: {{ code }}"

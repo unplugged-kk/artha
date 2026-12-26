@@ -49,9 +49,11 @@ import { createTestCategory } from "../helpers/test-factories";
  * literals, and the ledger is separately recomputed from SQL so the totals are
  * not merely compared with themselves.
  *
- * Findings F-14 and F-16 are recorded, not asserted as passing. A run that
- * records exactly those two entries reproduces the defects; it is not a green
- * financial gate.
+ * F-14/F-16 (VOID and investment cash counted as register spending) are now
+ * asserted as FIXED: the register summary keeps VOID rows counted at zero
+ * movement and keeps investment cash as register movement, while the ordinary
+ * summary excludes VOID, transfers and investment legs. Both are asserted, so a
+ * regression fails the run instead of being recorded.
  *
  * Time pinning: the budget window comes from `getCurrentPeriodDates`, which uses
  * `new Date()`, and `todayYMD()` prefers a request timezone and falls back to
@@ -195,8 +197,30 @@ describe("golden financial fixture (integration)", () => {
   };
   let sqlCashTotal: number;
   let sqlInvestmentCash: number;
-  let preBuySummary: { totalIncome: number; totalExpenses: number };
-  let postBuySummary: { totalIncome: number; totalExpenses: number };
+  let preBuySummary: {
+    totalIncome: number;
+    totalExpenses: number;
+    transactionCount: number;
+    nonVoidTransactionCount: number;
+  };
+  let postBuySummary: {
+    totalIncome: number;
+    totalExpenses: number;
+    transactionCount: number;
+    nonVoidTransactionCount: number;
+  };
+  let preBuyOrdinary: {
+    ordinaryIncome: number | null;
+    ordinaryExpenses: number | null;
+    ordinaryTransactionCount: number;
+    fxComplete: boolean;
+  };
+  let postBuyOrdinary: {
+    ordinaryIncome: number | null;
+    ordinaryExpenses: number | null;
+    ordinaryTransactionCount: number;
+    fxComplete: boolean;
+  };
   let rlsPosture: { role: string; superuser: boolean; rlsMode: string | null };
 
   /** Services refuse DB access outside a user or system context. */
@@ -220,6 +244,21 @@ describe("golden financial fixture (integration)", () => {
     return {
       totalIncome: Number(summary.totalIncome),
       totalExpenses: Number(summary.totalExpenses),
+      transactionCount: Number(summary.transactionCount),
+      nonVoidTransactionCount: Number(summary.nonVoidTransactionCount),
+    };
+  }
+
+  async function ordinaryTotals() {
+    const summary = await transactions.getOrdinarySummary(userId, {
+      startDate: periodStart,
+      endDate: periodEnd,
+    });
+    return {
+      ordinaryIncome: summary.ordinaryIncome,
+      ordinaryExpenses: summary.ordinaryExpenses,
+      ordinaryTransactionCount: summary.ordinaryTransactionCount,
+      fxComplete: summary.fxComplete,
     };
   }
 
@@ -514,6 +553,7 @@ describe("golden financial fixture (integration)", () => {
       // Capture before the BUY exists: the F-16 delta is meaningless otherwise,
       // and the report needs the same control.
       preBuySummary = await summaryTotals();
+      preBuyOrdinary = await ordinaryTotals();
       preBuyReport = await reportTotals();
 
       const buyDto: CreateInvestmentTransactionDto = {
@@ -528,6 +568,7 @@ describe("golden financial fixture (integration)", () => {
       await investmentTransactions.create(userId, buyDto);
 
       postBuySummary = await summaryTotals();
+      postBuyOrdinary = await ordinaryTotals();
       postBuyReport = await reportTotals();
 
       holdingSummary = await holdings.getHoldingsSummary(userId, brokerage);
@@ -623,6 +664,8 @@ describe("golden financial fixture (integration)", () => {
           },
           preBuySummary,
           postBuySummary,
+          preBuyOrdinary,
+          postBuyOrdinary,
           preBuyReport,
           postBuyReport,
         })}`,
@@ -815,42 +858,32 @@ describe("golden financial fixture (integration)", () => {
     expect(referenceDate.slice(0, 7)).toBe(periodStart.slice(0, 7));
   });
 
-  ownerIt("records the two known summary defects without asserting them as passing", async () => {
-    // Post-buy expenses 81,250 = 51,150 non-void gross + 5,000 voided + 25,100 invested.
-    expect(preBuySummary).toBeDefined();
-    expect(postBuySummary).toBeDefined();
+  ownerIt("holds the register-versus-ordinary summary split (F-14/F-16 fixed)", async () => {
+    // Register (`GET /transactions/summary`): VOID rows stay counted but move
+    // nothing, and an investment cash leg is still real register movement.
+    expectMoney(preBuySummary.totalExpenses, EXPECTED.grossExpensesNonVoid, "pre-buy register expenses");
+    expectMoney(
+      postBuySummary.totalExpenses,
+      EXPECTED.grossExpensesNonVoid + investmentCost,
+      "post-buy register expenses",
+    );
+    expectMoney(preBuySummary.totalIncome, EXPECTED.grossIncome, "pre-buy register income");
+    expectMoney(postBuySummary.totalIncome, EXPECTED.grossIncome, "post-buy register income");
+    expect(preBuySummary.transactionCount - preBuySummary.nonVoidTransactionCount).toBe(1);
 
-    const known: string[] = [];
-    if (preBuySummary.totalIncome !== EXPECTED.grossIncome) {
-      known.push(
-        `F-14 gross income ${preBuySummary.totalIncome} (required ${EXPECTED.grossIncome})`,
-      );
-    }
-    if (preBuySummary.totalExpenses !== EXPECTED.grossExpensesNonVoid) {
-      const delta = preBuySummary.totalExpenses - EXPECTED.grossExpensesNonVoid;
-      known.push(
-        `F-14 expenses ${preBuySummary.totalExpenses} (required ${EXPECTED.grossExpensesNonVoid}, delta ${delta})`,
-      );
-    }
-    const expenseDelta = postBuySummary.totalExpenses - preBuySummary.totalExpenses;
-    if (expenseDelta !== 0) {
-      known.push(
-        `F-16 summary expense delta ${expenseDelta} (required 0, investment cash counted as spending)`,
-      );
-    }
-    const incomeDelta = postBuySummary.totalIncome - preBuySummary.totalIncome;
-    if (incomeDelta !== 0) {
-      known.push(`F-16 summary income delta ${incomeDelta} (required 0)`);
-    }
-
-    // eslint-disable-next-line no-console
-    console.log(`KNOWN_DEFECTS ${JSON.stringify(known)}`);
-
-    // A third divergence breaks this, and fixing a defect changes the observed
-    // number and breaks it too, forcing the entry to be promoted.
-    expect(known).toEqual([
-      `F-14 expenses ${EXPECTED.grossExpensesNonVoid + N.voided} (required ${EXPECTED.grossExpensesNonVoid}, delta ${N.voided})`,
-      `F-16 summary expense delta ${investmentCost} (required 0, investment cash counted as spending)`,
-    ]);
+    // Ordinary: VOID, transfers and investment cash legs excluded, refunds
+    // netted -- so the purchase moves neither income nor expenses (F-16).
+    expect(preBuyOrdinary.fxComplete).toBe(true);
+    expectMoney(preBuyOrdinary.ordinaryIncome, EXPECTED.income, "pre-buy ordinary income");
+    expectMoney(preBuyOrdinary.ordinaryExpenses, EXPECTED.expenses, "pre-buy ordinary expenses");
+    expectMoney(postBuyOrdinary.ordinaryIncome, EXPECTED.income, "post-buy ordinary income");
+    expectMoney(postBuyOrdinary.ordinaryExpenses, EXPECTED.expenses, "post-buy ordinary expenses");
+    expect(postBuyOrdinary.ordinaryTransactionCount).toBe(
+      preBuyOrdinary.ordinaryTransactionCount,
+    );
+    // The voided row is counted by neither the ordinary totals nor its count.
+    expect(preBuyOrdinary.ordinaryTransactionCount).toBeLessThan(
+      preBuySummary.nonVoidTransactionCount,
+    );
   });
 });

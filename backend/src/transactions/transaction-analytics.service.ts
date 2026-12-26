@@ -1,9 +1,15 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { Brackets, DataSource, EntityManager } from "typeorm";
 import { withScopedDb } from "../common/db/scoped-db";
 import { Transaction, TransactionStatus } from "./entities/transaction.entity";
 import { Category } from "../categories/entities/category.entity";
 import { UserPreference } from "../users/entities/user-preference.entity";
+import {
+  OrdinaryCashSummaryService,
+  OrdinaryCurrencyBucket,
+  OrdinarySummaryFilters,
+} from "./ordinary-cash-summary.service";
+import { combineFxStates } from "../common/fx-aggregate";
 import { getAllCategoryIdsWithChildren } from "../common/category-tree.util";
 import {
   applyInvestmentTransactionFilters,
@@ -118,10 +124,15 @@ export interface LlmQueryTransactionsInput {
 }
 
 export interface LlmQueryTransactionsResult {
-  totalIncome: number;
-  totalExpenses: number;
-  netCashFlow: number;
+  totalIncome: number | null;
+  totalExpenses: number | null;
+  netCashFlow: number | null;
+  unclassifiedCredits?: number | null;
   transactionCount: number;
+  currency?: string;
+  fxComplete?: boolean;
+  missingCurrencies?: string[];
+  missingRatePairs?: string[];
   byCurrency?: Record<
     string,
     {
@@ -129,6 +140,11 @@ export interface LlmQueryTransactionsResult {
       totalExpenses: number;
       netCashFlow: number;
       transactionCount: number;
+      ordinaryIncome?: number;
+      ordinaryExpenses?: number;
+      netOrdinaryCashFlow?: number;
+      unclassifiedCredits?: number;
+      ordinaryTransactionCount?: number;
     }
   >;
   breakdown?: unknown;
@@ -155,10 +171,15 @@ export interface LlmListTransactionsInput {
 }
 
 export interface LlmListTransactionsResult {
-  totalIncome: number;
-  totalExpenses: number;
-  netCashFlow: number;
+  totalIncome: number | null;
+  totalExpenses: number | null;
+  netCashFlow: number | null;
+  unclassifiedCredits?: number | null;
   transactionCount: number;
+  currency?: string;
+  fxComplete?: boolean;
+  missingCurrencies?: string[];
+  missingRatePairs?: string[];
   byCurrency?: Record<
     string,
     {
@@ -166,6 +187,11 @@ export interface LlmListTransactionsResult {
       totalExpenses: number;
       netCashFlow: number;
       transactionCount: number;
+      ordinaryIncome?: number;
+      ordinaryExpenses?: number;
+      netOrdinaryCashFlow?: number;
+      unclassifiedCredits?: number;
+      ordinaryTransactionCount?: number;
     }
   >;
   groupedBy: LlmListGroupBy;
@@ -186,16 +212,39 @@ export interface LlmPeriodComparisonInput {
 }
 
 export interface LlmPeriodComparisonResult {
-  period1: { start: string; end: string; total: number };
-  period2: { start: string; end: string; total: number };
-  totalChange: number;
-  totalChangePercent: number;
+  currency?: string;
+  fxComplete?: boolean;
+  missingCurrencies?: string[];
+  missingRatePairs?: string[];
+  period1: {
+    start: string;
+    end: string;
+    total: number | null;
+    /** Gross ordinary credits for the period; separate from the outflow total. */
+    credits?: number | null;
+    fxComplete?: boolean;
+    missingCurrencies?: string[];
+    missingRatePairs?: string[];
+  };
+  period2: {
+    start: string;
+    end: string;
+    total: number | null;
+    credits?: number | null;
+    fxComplete?: boolean;
+    missingCurrencies?: string[];
+    missingRatePairs?: string[];
+  };
+  totalChange: number | null;
+  totalChangePercent: number | null;
   comparison: Array<{
     label: string;
-    period1Amount: number;
-    period2Amount: number;
-    change: number;
-    changePercent: number;
+    period1Amount: number | null;
+    period2Amount: number | null;
+    period1Credits?: number | null;
+    period2Credits?: number | null;
+    change: number | null;
+    changePercent: number | null;
   }>;
 }
 
@@ -209,7 +258,11 @@ function sanitizeLikePattern(input: string | undefined): string | undefined {
 
 @Injectable()
 export class TransactionAnalyticsService {
-  constructor(private dataSource: DataSource) {}
+  constructor(
+    private dataSource: DataSource,
+    @Optional()
+    private readonly ordinaryCashSummaryService?: OrdinaryCashSummaryService,
+  ) {}
 
   /**
    * Interprets the search term as an exact amount and/or date using the user's
@@ -417,6 +470,7 @@ export class TransactionAnalyticsService {
     totalExpenses: number;
     netCashFlow: number;
     transactionCount: number;
+    nonVoidTransactionCount: number;
     firstTransactionDate: string | null;
     lastTransactionDate: string | null;
     byCurrency: Record<
@@ -426,6 +480,7 @@ export class TransactionAnalyticsService {
         totalExpenses: number;
         netCashFlow: number;
         transactionCount: number;
+        nonVoidTransactionCount: number;
       }
     >;
   }> {
@@ -445,11 +500,13 @@ export class TransactionAnalyticsService {
         jointAccountIds,
       });
 
-      // Use the split amount when the row came from the splits join;
-      // otherwise the transaction's own amount. A split parent's `amount`
-      // equals the sum of its splits, so only one of the two contributes
-      // per row.
-      const amountExpr = "COALESCE(splits.amount, transaction.amount)";
+      // VOID rows remain visible in register transactionCount/date range,
+      // but contribute zero monetary movement and are excluded from average
+      // denominators (`nonVoidTransactionCount`).
+      const rawAmountExpr = "COALESCE(splits.amount, transaction.amount)";
+      // `IS DISTINCT FROM`, not `!=`: a NULL status is not VOID (the schema
+      // default allows NULL), and `NULL != 'VOID'` would zero a real row.
+      const amountExpr = `CASE WHEN transaction.status IS DISTINCT FROM 'VOID' THEN ${rawAmountExpr} ELSE 0 END`;
 
       queryBuilder
         .select("transaction.currencyCode", "currencyCode")
@@ -462,6 +519,10 @@ export class TransactionAnalyticsService {
           "totalExpenses",
         )
         .addSelect("COUNT(DISTINCT transaction.id)", "transactionCount")
+        .addSelect(
+          "COUNT(DISTINCT CASE WHEN transaction.status IS DISTINCT FROM 'VOID' THEN transaction.id END)",
+          "nonVoidTransactionCount",
+        )
         .addSelect(
           "TO_CHAR(MIN(transaction.transactionDate), 'YYYY-MM-DD')",
           "firstDate",
@@ -477,6 +538,7 @@ export class TransactionAnalyticsService {
       let totalIncome = 0;
       let totalExpenses = 0;
       let transactionCount = 0;
+      let nonVoidTransactionCount = 0;
       let firstTransactionDate: string | null = null;
       let lastTransactionDate: string | null = null;
       const byCurrency: Record<
@@ -486,6 +548,7 @@ export class TransactionAnalyticsService {
           totalExpenses: number;
           netCashFlow: number;
           transactionCount: number;
+          nonVoidTransactionCount: number;
         }
       > = {};
 
@@ -493,9 +556,14 @@ export class TransactionAnalyticsService {
         const income = Number(row.totalIncome) || 0;
         const expenses = Number(row.totalExpenses) || 0;
         const count = Number(row.transactionCount) || 0;
+        const nonVoidCount =
+          row.nonVoidTransactionCount !== undefined
+            ? Number(row.nonVoidTransactionCount) || 0
+            : count;
         totalIncome += income;
         totalExpenses += expenses;
         transactionCount += count;
+        nonVoidTransactionCount += nonVoidCount;
         // ISO date strings compare correctly as strings, so the min/max
         // across per-currency rows reduces with a plain comparison.
         if (
@@ -516,6 +584,7 @@ export class TransactionAnalyticsService {
             totalExpenses: expenses,
             netCashFlow: income - expenses,
             transactionCount: count,
+            nonVoidTransactionCount: nonVoidCount,
           };
         }
       }
@@ -525,6 +594,7 @@ export class TransactionAnalyticsService {
         totalExpenses,
         netCashFlow: totalIncome - totalExpenses,
         transactionCount,
+        nonVoidTransactionCount,
         firstTransactionDate,
         lastTransactionDate,
         byCurrency,
@@ -849,7 +919,8 @@ export class TransactionAnalyticsService {
         filters,
       );
 
-      const amountExpr = "COALESCE(splits.amount, transaction.amount)";
+      const amountExpr =
+        "CASE WHEN transaction.status IS DISTINCT FROM 'VOID' THEN COALESCE(splits.amount, transaction.amount) ELSE 0 END";
 
       if (groupBy === "category") {
         // A split row's own category wins over the parent transaction's.
@@ -946,7 +1017,8 @@ export class TransactionAnalyticsService {
         filters,
       );
 
-      const amountExpr = "COALESCE(splits.amount, transaction.amount)";
+      const amountExpr =
+        "CASE WHEN transaction.status IS DISTINCT FROM 'VOID' THEN COALESCE(splits.amount, transaction.amount) ELSE 0 END";
       const valueExpr =
         "TRIM(SUBSTRING(brkTag.name FROM POSITION(':' IN brkTag.name) + 1))";
 
@@ -1020,7 +1092,8 @@ export class TransactionAnalyticsService {
       // The splits join is always present, so use the split amount for split
       // transactions (COALESCE falls back to the transaction amount for
       // non-split rows), keeping the per-month total signed for the bar chart.
-      const amountExpr = "COALESCE(splits.amount, transaction.amount)";
+      const amountExpr =
+        "CASE WHEN transaction.status IS DISTINCT FROM 'VOID' THEN COALESCE(splits.amount, transaction.amount) ELSE 0 END";
 
       queryBuilder
         .select("TO_CHAR(transaction.transactionDate, 'YYYY-MM')", "month")
@@ -1177,6 +1250,32 @@ export class TransactionAnalyticsService {
     userId: string,
     input: LlmQueryTransactionsInput,
   ): Promise<LlmQueryTransactionsResult> {
+    if (this.ordinaryCashSummaryService) {
+      const filters: OrdinarySummaryFilters = {
+        accountIds: input.accountIds,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        categoryIds: input.categoryIds,
+        search: input.searchText,
+      };
+      const summary = await this.ordinaryCashSummaryService.getOrdinarySummary(
+        userId,
+        filters,
+      );
+      let breakdown: unknown = undefined;
+      if (input.groupBy) {
+        breakdown = await this.getLlmGroupedBreakdownViaOrdinary(
+          userId,
+          input.groupBy,
+          input.direction,
+          filters,
+        );
+      }
+      return this.formatLlmSummaryResponse(summary, {
+        breakdown,
+      });
+    }
+
     const safeSearch = sanitizeLikePattern(input.searchText);
 
     const summary = await this.getSummary(
@@ -1211,7 +1310,7 @@ export class TransactionAnalyticsService {
       totalIncome: summary.totalIncome,
       totalExpenses: summary.totalExpenses,
       netCashFlow: summary.netCashFlow,
-      transactionCount: summary.transactionCount,
+      transactionCount: summary.nonVoidTransactionCount,
     };
 
     if (Object.keys(summary.byCurrency).length > 1) {
@@ -1225,28 +1324,196 @@ export class TransactionAnalyticsService {
     return result;
   }
 
-  /**
-   * Unified transaction summary for the `list_transactions` tool. Composes the
-   * existing building blocks: the income/expense/net + per-currency totals from
-   * {@link getSummary} (transfers and investment-linked rows excluded so the
-   * totals answer "how much did I spend/earn"), an optional grouped breakdown
-   * via {@link getLlmGroupedBreakdown} when `groupBy` is a real grouping (not
-   * "none"), and an optional per-account transfer rollup via
-   * {@link getTransfersByAccount} when `transfersOnly` is set.
-   *
-   * The RAW transaction list is NOT produced here -- tool adapters fetch it
-   * separately via `TransactionsService.getLlmTransactionRows` only when asked.
-   *
-   * Callers resolve account/category/payee names to IDs before calling. Shared
-   * by the AI Assistant tool executor and the MCP server so both surfaces
-   * return the same shape.
-   */
+  private formatLlmSummaryResponse(
+    summary: Awaited<ReturnType<OrdinaryCashSummaryService["getOrdinarySummary"]>>,
+    extra: {
+      groupedBy?: LlmListGroupBy;
+      breakdown?: unknown;
+      transfers?: TransfersByAccountResult;
+    } = {},
+  ): LlmQueryTransactionsResult & Partial<LlmListTransactionsResult> {
+    const byCurrencyEntries = Object.entries(summary.byCurrency);
+    const byCurrency =
+      byCurrencyEntries.length > 1 || !summary.fxComplete
+        ? Object.fromEntries(
+            byCurrencyEntries.map(([code, bucket]: [string, OrdinaryCurrencyBucket]) => [
+              code,
+              {
+                totalIncome: bucket.ordinaryIncome,
+                totalExpenses: bucket.ordinaryExpenses,
+                netCashFlow: bucket.netOrdinaryCashFlow,
+                transactionCount: bucket.ordinaryTransactionCount,
+                ordinaryIncome: bucket.ordinaryIncome,
+                ordinaryExpenses: bucket.ordinaryExpenses,
+                netOrdinaryCashFlow: bucket.netOrdinaryCashFlow,
+                unclassifiedCredits: bucket.unclassifiedCredits,
+                ordinaryTransactionCount: bucket.ordinaryTransactionCount,
+              },
+            ]),
+          )
+        : undefined;
+
+    return {
+      totalIncome: summary.ordinaryIncome,
+      totalExpenses: summary.ordinaryExpenses,
+      netCashFlow: summary.netOrdinaryCashFlow,
+      unclassifiedCredits: summary.unclassifiedCredits,
+      transactionCount: summary.ordinaryTransactionCount,
+      currency: summary.currency,
+      fxComplete: summary.fxComplete,
+      ...(summary.missingCurrencies.length > 0
+        ? { missingCurrencies: summary.missingCurrencies }
+        : {}),
+      ...(summary.missingRatePairs.length > 0
+        ? { missingRatePairs: summary.missingRatePairs }
+        : {}),
+      ...(byCurrency ? { byCurrency } : {}),
+      ...(extra.groupedBy !== undefined ? { groupedBy: extra.groupedBy } : {}),
+      ...(extra.breakdown !== undefined ? { breakdown: extra.breakdown } : {}),
+      ...(extra.transfers !== undefined ? { transfers: extra.transfers } : {}),
+    };
+  }
+
+  private async getLlmGroupedBreakdownViaOrdinary(
+    userId: string,
+    groupBy: LlmQueryGroupBy,
+    direction: LlmQueryDirection | undefined,
+    filters: OrdinarySummaryFilters,
+  ): Promise<unknown> {
+    const ordinary = this.ordinaryCashSummaryService!;
+    switch (groupBy) {
+      case "category": {
+        const res = await ordinary.getOrdinaryCategoryBreakdown(userId, {
+          ...filters,
+          rollupToParent: false,
+          onlyExpenseCategories:
+            direction === undefined || direction === "expenses",
+        });
+        let items = res.categories;
+        if (direction === "income") {
+          items = items.filter((c) => c.isIncome);
+        } else if (direction === "expenses" || direction === undefined) {
+          items = items.filter((c) => !c.isIncome);
+        }
+        return items
+          .map((c) => {
+            const val =
+              direction === "income" && c.netSpend !== null
+                ? roundMoney(-c.netSpend)
+                : c.netSpend;
+            return {
+              category: c.categoryName,
+              categoryId: c.categoryId,
+              total: val,
+              count: c.transactionCount,
+              fxComplete: c.fxComplete,
+              ...(c.missingCurrencies.length > 0
+                ? { missingCurrencies: c.missingCurrencies }
+                : {}),
+              byCurrency: c.byCurrency,
+            };
+          })
+          .sort((a, b) => (b.total ?? 0) - (a.total ?? 0));
+      }
+      case "payee": {
+        const res = await ordinary.getOrdinaryPayeeBreakdown(userId, {
+          ...filters,
+          applyPrivacyThreshold: true,
+          minAggregationCount: MIN_AGGREGATION_COUNT,
+        });
+        return res.payees
+          .filter((p) =>
+            direction === "income"
+              ? p.credits === null || p.credits > 0
+              : true,
+          )
+          .map((p) => ({
+            payee: p.payeeName,
+            payeeId: p.payeeId,
+            total: direction === "income" ? p.credits : p.outflows,
+            outflows: p.outflows,
+            credits: p.credits,
+            count: p.transactionCount,
+            fxComplete: p.fxComplete,
+            byCurrency: p.byCurrency,
+          }));
+      }
+      case "year":
+      case "month":
+      case "week": {
+        const res = await ordinary.getOrdinaryPeriodSeries(userId, {
+          ...filters,
+          granularity: groupBy,
+        });
+        return res.series.map((point) => {
+          const total =
+            direction === "income"
+              ? point.ordinaryIncome
+              : direction === "both"
+                ? point.netOrdinaryCashFlow
+                : point.ordinaryExpenses;
+          return {
+            [groupBy]: point.period,
+            total,
+            ordinaryIncome: point.ordinaryIncome,
+            ordinaryExpenses: point.ordinaryExpenses,
+            netOrdinaryCashFlow: point.netOrdinaryCashFlow,
+            unclassifiedCredits: point.unclassifiedCredits,
+            count: point.ordinaryTransactionCount,
+            fxComplete: point.fxComplete,
+            byCurrency: point.byCurrency,
+          };
+        });
+      }
+    }
+  }
+
   async getLlmListTransactions(
     userId: string,
     input: LlmListTransactionsInput,
   ): Promise<LlmListTransactionsResult> {
-    const safeSearch = sanitizeLikePattern(input.searchText);
     const groupBy: LlmListGroupBy = input.groupBy ?? "none";
+
+    if (this.ordinaryCashSummaryService) {
+      const filters: OrdinarySummaryFilters = {
+        accountIds: input.accountIds,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        categoryIds: input.categoryIds,
+        payeeIds: input.payeeIds,
+        search: input.searchText,
+        amountMin: input.minAmount,
+        amountMax: input.maxAmount,
+      };
+      const summary = await this.ordinaryCashSummaryService.getOrdinarySummary(
+        userId,
+        filters,
+      );
+      const breakdown =
+        groupBy !== "none"
+          ? await this.getLlmGroupedBreakdownViaOrdinary(
+              userId,
+              groupBy,
+              input.direction,
+              filters,
+            )
+          : undefined;
+      const transfers = input.transfersOnly
+        ? await this.getTransfersByAccount(
+            userId,
+            input.startDate,
+            input.endDate,
+            input.accountIds,
+          )
+        : undefined;
+      return this.formatLlmSummaryResponse(summary, {
+        groupedBy: groupBy,
+        breakdown,
+        transfers,
+      }) as LlmListTransactionsResult;
+    }
+
+    const safeSearch = sanitizeLikePattern(input.searchText);
 
     const summary = await this.getSummary(
       userId,
@@ -1266,7 +1533,7 @@ export class TransactionAnalyticsService {
       totalIncome: summary.totalIncome,
       totalExpenses: summary.totalExpenses,
       netCashFlow: summary.netCashFlow,
-      transactionCount: summary.transactionCount,
+      transactionCount: summary.nonVoidTransactionCount,
       groupedBy: groupBy,
     };
 
@@ -1485,6 +1752,15 @@ export class TransactionAnalyticsService {
     const groupBy = input.groupBy ?? "category";
     const direction = input.direction ?? "expenses";
 
+    if (this.ordinaryCashSummaryService) {
+      return this.getLlmPeriodComparisonViaOrdinary(
+        userId,
+        input,
+        groupBy,
+        direction,
+      );
+    }
+
     const [period1, period2] = await Promise.all([
       this.getComparisonPeriodData(
         userId,
@@ -1548,6 +1824,243 @@ export class TransactionAnalyticsService {
         start: input.period2Start,
         end: input.period2End,
         total: p2Total,
+      },
+      totalChange,
+      totalChangePercent,
+      comparison,
+    };
+  }
+
+  private async getLlmPeriodComparisonViaOrdinary(
+    userId: string,
+    input: LlmPeriodComparisonInput,
+    groupBy: LlmComparisonGroupBy,
+    direction: LlmComparisonDirection,
+  ): Promise<LlmPeriodComparisonResult> {
+    const ordinary = this.ordinaryCashSummaryService!;
+
+    if (groupBy === "payee") {
+      const [p1, p2] = await Promise.all([
+        ordinary.getOrdinaryPayeeBreakdown(userId, {
+          startDate: input.period1Start,
+          endDate: input.period1End,
+          applyPrivacyThreshold: true,
+          minAggregationCount: MIN_AGGREGATION_COUNT,
+        }),
+        ordinary.getOrdinaryPayeeBreakdown(userId, {
+          startDate: input.period2Start,
+          endDate: input.period2End,
+          applyPrivacyThreshold: true,
+          minAggregationCount: MIN_AGGREGATION_COUNT,
+        }),
+      ]);
+
+      const combinedFx = combineFxStates([p1, p2]);
+      const p1Map = new Map(p1.payees.map((i) => [i.payeeName, i]));
+      const p2Map = new Map(p2.payees.map((i) => [i.payeeName, i]));
+      const labels = new Set([...p1Map.keys(), ...p2Map.keys()]);
+
+      const pickVal = (
+        item: (typeof p1.payees)[number] | undefined,
+        which: "outflows" | "credits",
+      ): number | null => {
+        if (!item) return 0;
+        return item[which];
+      };
+
+      const comparison = Array.from(labels)
+        .filter((label) => {
+          if (direction !== "income") return true;
+          const c1 = pickVal(p1Map.get(label), "credits");
+          const c2 = pickVal(p2Map.get(label), "credits");
+          return c1 === null || c2 === null || c1 > 0 || c2 > 0;
+        })
+        .map((label) => {
+          const r1 = p1Map.get(label);
+          const r2 = p2Map.get(label);
+          const p1Out = pickVal(r1, "outflows");
+          const p2Out = pickVal(r2, "outflows");
+          const p1Cred = pickVal(r1, "credits");
+          const p2Cred = pickVal(r2, "credits");
+          const p1Amount = direction === "income" ? p1Cred : p1Out;
+          const p2Amount = direction === "income" ? p2Cred : p2Out;
+          const bothNum = p1Amount !== null && p2Amount !== null;
+          const change = bothNum ? roundMoney(p2Amount - p1Amount) : null;
+          const changePercent =
+            bothNum && change !== null
+              ? p1Amount !== 0
+                ? Math.round((change / p1Amount) * 10000) / 100
+                : p2Amount !== 0
+                  ? 100
+                  : 0
+              : null;
+
+          return {
+            label,
+            period1Amount: p1Amount,
+            period2Amount: p2Amount,
+            period1Credits: p1Cred,
+            period2Credits: p2Cred,
+            change,
+            changePercent,
+          };
+        })
+        .sort((a, b) => Math.abs(b.change ?? 0) - Math.abs(a.change ?? 0));
+
+      const p1Total = !p1.fxComplete
+        ? null
+        : direction === "income"
+          ? p1.totalCredits
+          : p1.totalOutflows;
+      const p2Total = !p2.fxComplete
+        ? null
+        : direction === "income"
+          ? p2.totalCredits
+          : p2.totalOutflows;
+      const totalChange =
+        combinedFx.fxComplete && p1Total !== null && p2Total !== null
+          ? roundMoney(p2Total - p1Total)
+          : null;
+      const totalChangePercent =
+        totalChange !== null && p1Total !== null
+          ? p1Total !== 0
+            ? Math.round((totalChange / p1Total) * 10000) / 100
+            : p2Total !== 0
+              ? 100
+              : 0
+          : null;
+
+      return {
+        currency: p1.currency,
+        fxComplete: combinedFx.fxComplete,
+        missingCurrencies: combinedFx.missingCurrencies,
+        missingRatePairs: combinedFx.missingRatePairs,
+        period1: {
+          start: input.period1Start,
+          end: input.period1End,
+          total: p1Total,
+          credits: p1.fxComplete ? p1.totalCredits : null,
+          fxComplete: p1.fxComplete,
+          missingCurrencies: p1.missingCurrencies,
+          missingRatePairs: p1.missingRatePairs,
+        },
+        period2: {
+          start: input.period2Start,
+          end: input.period2End,
+          total: p2Total,
+          credits: p2.fxComplete ? p2.totalCredits : null,
+          fxComplete: p2.fxComplete,
+          missingCurrencies: p2.missingCurrencies,
+          missingRatePairs: p2.missingRatePairs,
+        },
+        totalChange,
+        totalChangePercent,
+        comparison,
+      };
+    }
+
+    const [p1, p2] = await Promise.all([
+      ordinary.getOrdinaryCategoryBreakdown(userId, {
+        startDate: input.period1Start,
+        endDate: input.period1End,
+        rollupToParent: false,
+        onlyExpenseCategories: direction === "expenses",
+      }),
+      ordinary.getOrdinaryCategoryBreakdown(userId, {
+        startDate: input.period2Start,
+        endDate: input.period2End,
+        rollupToParent: false,
+        onlyExpenseCategories: direction === "expenses",
+      }),
+    ]);
+
+    const filterItems = (res: typeof p1) => {
+      const items =
+        direction === "income"
+          ? res.categories.filter((c) => c.isIncome)
+          : direction === "expenses"
+            ? res.categories.filter((c) => !c.isIncome)
+            : res.categories;
+      return items.map((c) => ({
+        label: c.categoryName,
+        total:
+          direction === "income" && c.netSpend !== null
+            ? roundMoney(-c.netSpend)
+            : c.netSpend,
+        fxComplete: c.fxComplete,
+      }));
+    };
+
+    const items1 = filterItems(p1);
+    const items2 = filterItems(p2);
+    const p1Map = new Map(items1.map((i) => [i.label, i.total]));
+    const p2Map = new Map(items2.map((i) => [i.label, i.total]));
+    const allLabels = new Set([...p1Map.keys(), ...p2Map.keys()]);
+
+    const comparison = Array.from(allLabels)
+      .map((label) => {
+        const p1Val = p1Map.has(label) ? (p1Map.get(label) ?? null) : 0;
+        const p2Val = p2Map.has(label) ? (p2Map.get(label) ?? null) : 0;
+        const bothNum = p1Val !== null && p2Val !== null;
+        const change = bothNum ? roundMoney(p2Val - p1Val) : null;
+        const changePercent =
+          bothNum && change !== null
+            ? p1Val !== 0
+              ? Math.round((change / p1Val) * 10000) / 100
+              : p2Val !== 0
+                ? 100
+                : 0
+            : null;
+        return {
+          label,
+          period1Amount: p1Val,
+          period2Amount: p2Val,
+          change,
+          changePercent,
+        };
+      })
+      .sort((a, b) => Math.abs(b.change ?? 0) - Math.abs(a.change ?? 0));
+
+    const combinedFx = combineFxStates([p1, p2]);
+    const sumSide = (res: typeof p1, items: typeof items1): number | null => {
+      if (!res.fxComplete || items.some((i) => i.total === null)) return null;
+      return roundMoney(sumMoney(items.map((i) => i.total ?? 0)));
+    };
+    const p1Total = sumSide(p1, items1);
+    const p2Total = sumSide(p2, items2);
+    const totalChange =
+      combinedFx.fxComplete && p1Total !== null && p2Total !== null
+        ? roundMoney(p2Total - p1Total)
+        : null;
+    const totalChangePercent =
+      totalChange !== null && p1Total !== null
+        ? p1Total !== 0
+          ? Math.round((totalChange / p1Total) * 10000) / 100
+          : p2Total !== 0
+            ? 100
+            : 0
+        : null;
+
+    return {
+      currency: p1.currency,
+      fxComplete: combinedFx.fxComplete,
+      missingCurrencies: combinedFx.missingCurrencies,
+      missingRatePairs: combinedFx.missingRatePairs,
+      period1: {
+        start: input.period1Start,
+        end: input.period1End,
+        total: p1Total,
+        fxComplete: p1.fxComplete,
+        missingCurrencies: p1.missingCurrencies,
+        missingRatePairs: p1.missingRatePairs,
+      },
+      period2: {
+        start: input.period2Start,
+        end: input.period2End,
+        total: p2Total,
+        fxComplete: p2.fxComplete,
+        missingCurrencies: p2.missingCurrencies,
+        missingRatePairs: p2.missingRatePairs,
       },
       totalChange,
       totalChangePercent,

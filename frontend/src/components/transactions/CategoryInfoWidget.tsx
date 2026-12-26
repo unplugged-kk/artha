@@ -10,9 +10,9 @@ import {
 } from '@heroicons/react/24/outline';
 import { Category } from '@/types/category';
 import { ScheduledTransaction } from '@/types/scheduled-transaction';
-import { GroupedTotal, MonthlyTotal, TransactionSummary } from '@/types/transaction';
+import { GroupedTotal, MonthlyTotal } from '@/types/transaction';
 import { CategoryBudgetStatus } from '@/types/budget';
-import { transactionsApi } from '@/lib/transactions';
+import { transactionsApi, type OrdinarySummary } from '@/lib/transactions';
 import { budgetsApi } from '@/lib/budgets';
 import { countElapsedPeriods } from '@/lib/chart-buckets';
 import { sumMoney } from '@/lib/format';
@@ -23,14 +23,11 @@ import { useNumberFormat } from '@/hooks/useNumberFormat';
 import { useDateFormat } from '@/hooks/useDateFormat';
 import { useExchangeRates } from '@/hooks/useExchangeRates';
 import { createLogger } from '@/lib/logger';
-import { PartialTotal } from '@/components/ui/PartialTotal';
 import { CategoryGlyph } from '@/components/categories/CategoryGlyph';
 import {
   WidgetFilterParams,
   buildDisplayCurrencyStrategy,
-  summarizeInDisplayCurrency,
   aggregateGroupedTotals,
-  netEntityTotal,
 } from './widget-shared';
 
 const logger = createLogger('CategoryInfoWidget');
@@ -76,18 +73,21 @@ export function CategoryInfoWidget({
 }: CategoryInfoWidgetProps) {
   const t = useTranslations('transactions');
   const tCommon = useTranslations('common');
+  const tBills = useTranslations('bills');
   const router = useRouter();
   const { formatCurrency, formatPercentTrimmed } = useNumberFormat();
   const { formatDate } = useDateFormat();
   const { convertToDefault, defaultCurrency } = useExchangeRates();
 
-  const [summary, setSummary] = useState<TransactionSummary | null>(null);
+  const [summaryResult, setSummaryResult] = useState<{ key: string; value: OrdinarySummary | null } | null>(null);
   const [groupedPayees, setGroupedPayees] = useState<GroupedTotal[]>([]);
   const [groupedCategories, setGroupedCategories] = useState<GroupedTotal[]>([]);
   const [budgetStatus, setBudgetStatus] = useState<CategoryBudgetStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const filterKey = JSON.stringify(filterParams);
+  const summaryKey = JSON.stringify([category.id, filterKey, refreshKey]);
+  const summary = summaryResult?.key === summaryKey ? summaryResult.value : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -97,7 +97,7 @@ export function CategoryInfoWidget({
       setIsLoading(true);
       const [summaryResult, payeeRows, categoryRows, budgetMap] = await Promise.all([
         transactionsApi
-          .getSummary({ ...params, categoryIds: [category.id] })
+          .getOrdinarySummary({ ...params, categoryIds: [category.id] })
           .catch((error) => {
             logger.error(error);
             return null;
@@ -119,7 +119,7 @@ export function CategoryInfoWidget({
           .catch(() => ({}) as Record<string, CategoryBudgetStatus>),
       ]);
       if (cancelled) return;
-      setSummary(summaryResult);
+      setSummaryResult({ key: summaryKey, value: summaryResult });
       setGroupedPayees(payeeRows);
       setGroupedCategories(categoryRows);
       setBudgetStatus(budgetMap[category.id] ?? null);
@@ -129,7 +129,7 @@ export function CategoryInfoWidget({
     return () => {
       cancelled = true;
     };
-  }, [category.id, filterKey, refreshKey]);
+  }, [category.id, filterKey, summaryKey]);
 
   const parentCategory = useMemo(
     () => (category.parentId ? categories.find((c) => c.id === category.parentId) : undefined),
@@ -152,13 +152,8 @@ export function CategoryInfoWidget({
   );
 
   const currencyStrategy = useMemo(
-    () => buildDisplayCurrencyStrategy(summary, defaultCurrency, convertToDefault),
-    [summary, defaultCurrency, convertToDefault],
-  );
-
-  const totals = useMemo(
-    () => (summary ? summarizeInDisplayCurrency(summary, currencyStrategy) : null),
-    [summary, currencyStrategy],
+    () => buildDisplayCurrencyStrategy(null, defaultCurrency, convertToDefault),
+    [defaultCurrency, convertToDefault],
   );
 
   const topPayees = useMemo(
@@ -189,14 +184,10 @@ export function CategoryInfoWidget({
     [subcategoryAggregated, descendantIds],
   );
 
-  const transactionCount = summary?.transactionCount ?? 0;
-  // Average over the transactions the figures actually sum: dividing a partial
-  // income/expenses by the full count (which includes excluded transactions)
-  // understates it.
-  const averageAmount =
-    totals && totals.includedTransactionCount > 0
-      ? (totals.income + totals.expenses) / totals.includedTransactionCount
-      : null;
+  const transactionCount = summary?.ordinaryTransactionCount ?? 0;
+  const averageAmount = summary?.grossMovement != null && transactionCount > 0
+    ? summary.grossMovement / transactionCount
+    : null;
 
   // Average spend per elapsed month over the period the chart covers. Dividing
   // by elapsed months (including months with no transaction) rather than only
@@ -209,7 +200,7 @@ export function CategoryInfoWidget({
     return elapsedMonths > 0 ? sum / elapsedMonths : null;
   }, [monthlyTotals]);
 
-  const headlineTotal = totals ? netEntityTotal(totals, category.isIncome) : null;
+  const headlineTotal = (category.isIncome ? summary?.ordinaryIncome : summary?.ordinaryExpenses) ?? null;
   const swatchColor = category.effectiveColor ?? category.color;
   // Same inheritance the list and the detail header use: show this category's
   // own icon, or the nearest ancestor's.
@@ -292,21 +283,13 @@ export function CategoryInfoWidget({
               : 'text-red-600 dark:text-red-400'
           }`}
         >
-          {headlineTotal !== null ? (
-            <PartialTotal
-              total={{
-                value: headlineTotal,
-                missingCurrencies: totals?.missingCurrencies ?? [],
-                excludedCount: totals?.excludedTransactionCount ?? 0,
-              }}
-              displayCurrency={currencyStrategy.displayCurrency}
-            >
-              {formatCurrency(headlineTotal, currencyStrategy.displayCurrency)}
-            </PartialTotal>
-          ) : (
-            '—'
-          )}
+          {headlineTotal !== null && summary ? formatCurrency(headlineTotal, summary.currency) : '—'}
         </p>
+        {summary?.fxComplete === false && (
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            {tBills('page.summaryNetMissingRates', { currencies: summary.missingRatePairs.join(', ') })}
+          </p>
+        )}
       </div>
 
       {budgetStatus && !category.isIncome && (
@@ -341,22 +324,13 @@ export function CategoryInfoWidget({
           </dt>
           <dd className="text-gray-900 dark:text-gray-100 text-right">{transactionCount}</dd>
         </div>
-        {averageAmount !== null && (
+        {averageAmount !== null && summary && (
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-gray-500 dark:text-gray-400">
               {t('categoryWidget.averageAmount')}
             </dt>
             <dd className="text-gray-900 dark:text-gray-100 text-right">
-              <PartialTotal
-                total={{
-                  value: averageAmount,
-                  missingCurrencies: totals?.missingCurrencies ?? [],
-                  excludedCount: totals?.excludedTransactionCount ?? 0,
-                }}
-                displayCurrency={currencyStrategy.displayCurrency}
-              >
-                {formatCurrency(averageAmount, currencyStrategy.displayCurrency)}
-              </PartialTotal>
+              {formatCurrency(averageAmount, summary.currency)}
             </dd>
           </div>
         )}

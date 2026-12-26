@@ -245,6 +245,7 @@
     "csrfMissing": "缺少 CSRF 令牌",
     "csrfInvalid": "無效的 CSRF 令牌",
     "demoModeRestricted": "此操作在示範模式下不可用。",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "服務尚未就緒",
     "oauthProviderNotInitialized": "OAuth 提供者未初始化",
     "invalidCurrencyCode": "無效的貨幣代碼：{{ code }}"

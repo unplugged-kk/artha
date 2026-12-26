@@ -245,6 +245,7 @@
     "csrfMissing": "CSRF kodu eksik",
     "csrfInvalid": "Geçersiz CSRF kodu",
     "demoModeRestricted": "Bu işlem demo modunda kullanılamaz.",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "Servis hazır değil",
     "oauthProviderNotInitialized": "OAuth sağlayıcısı başlatılmadı",
     "invalidCurrencyCode": "Geçersiz para birimi kodu: {{ code }}"

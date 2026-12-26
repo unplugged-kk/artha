@@ -8,6 +8,7 @@ import {
   createTestPayee,
   buildTransaction,
 } from "./helpers/test-factories";
+import { withUserContext } from "@/common/db/with-context";
 import { PayeesModule } from "@/payees/payees.module";
 import { PayeesService } from "@/payees/payees.service";
 import { Transaction } from "@/transactions/entities/transaction.entity";
@@ -76,7 +77,9 @@ describe("Payee default category repro (e2e)", () => {
   it("keeps the default category on an unchanged re-save", async () => {
     const payee = await seedPayeeWithTransactions();
     // First set the default category.
-    await service.update(userId, payee.id, { defaultCategoryId: catB });
+    await withUserContext(userId, () =>
+      service.update(userId, payee.id, { defaultCategoryId: catB }),
+    );
     let row = await ds
       .getRepository(Payee)
       .findOne({ where: { id: payee.id } });
@@ -85,17 +88,21 @@ describe("Payee default category repro (e2e)", () => {
     // A "no change" update (the frontend resends the same category) must not
     // wipe it. Regression: save() on the loaded entity derived the FK from the
     // hydrated defaultCategory relation and nulled the column.
-    await service.update(userId, payee.id, { defaultCategoryId: catB });
+    await withUserContext(userId, () =>
+      service.update(userId, payee.id, { defaultCategoryId: catB }),
+    );
     row = await ds.getRepository(Payee).findOne({ where: { id: payee.id } });
     expect(row?.defaultCategoryId).toBe(catB);
   });
 
   it("applies the default category to all of a payee's transactions", async () => {
     const payee = await seedPayeeWithTransactions();
-    const result = await service.update(userId, payee.id, {
-      defaultCategoryId: catB,
-      applyCategoryToTransactions: "all",
-    });
+    const result = await withUserContext(userId, () =>
+      service.update(userId, payee.id, {
+        defaultCategoryId: catB,
+        applyCategoryToTransactions: "all",
+      }),
+    );
     expect(result.transactionsCategorized).toBe(3);
     const txns = await ds
       .getRepository(Transaction)
@@ -105,10 +112,12 @@ describe("Payee default category repro (e2e)", () => {
 
   it("applies the default category only to uncategorized transactions", async () => {
     const payee = await seedPayeeWithTransactions();
-    const result = await service.update(userId, payee.id, {
-      defaultCategoryId: catB,
-      applyCategoryToTransactions: "uncategorized",
-    });
+    const result = await withUserContext(userId, () =>
+      service.update(userId, payee.id, {
+        defaultCategoryId: catB,
+        applyCategoryToTransactions: "uncategorized",
+      }),
+    );
     expect(result.transactionsCategorized).toBe(2);
     const txns = await ds
       .getRepository(Transaction)

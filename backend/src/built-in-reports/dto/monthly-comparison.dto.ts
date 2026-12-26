@@ -30,41 +30,41 @@ export class MonthlyComparisonIncomeExpenses {
   @ApiProperty()
   previousMonth: string;
 
-  @ApiProperty()
-  currentIncome: number;
+  @ApiProperty({ nullable: true })
+  currentIncome: number | null;
 
-  @ApiProperty()
-  previousIncome: number;
+  @ApiProperty({ nullable: true })
+  previousIncome: number | null;
 
-  @ApiProperty()
-  incomeChange: number;
+  @ApiProperty({ nullable: true })
+  incomeChange: number | null;
 
-  @ApiProperty()
-  incomeChangePercent: number;
+  @ApiProperty({ nullable: true })
+  incomeChangePercent: number | null;
 
-  @ApiProperty()
-  currentExpenses: number;
+  @ApiProperty({ nullable: true })
+  currentExpenses: number | null;
 
-  @ApiProperty()
-  previousExpenses: number;
+  @ApiProperty({ nullable: true })
+  previousExpenses: number | null;
 
-  @ApiProperty()
-  expensesChange: number;
+  @ApiProperty({ nullable: true })
+  expensesChange: number | null;
 
-  @ApiProperty()
-  expensesChangePercent: number;
+  @ApiProperty({ nullable: true })
+  expensesChangePercent: number | null;
 
-  @ApiProperty()
-  currentSavings: number;
+  @ApiProperty({ nullable: true })
+  currentSavings: number | null;
 
-  @ApiProperty()
-  previousSavings: number;
+  @ApiProperty({ nullable: true })
+  previousSavings: number | null;
 
-  @ApiProperty()
-  savingsChange: number;
+  @ApiProperty({ nullable: true })
+  savingsChange: number | null;
 
-  @ApiProperty()
-  savingsChangePercent: number;
+  @ApiProperty({ nullable: true })
+  savingsChangePercent: number | null;
 }
 
 export class MonthlyComparisonNotes {
@@ -85,8 +85,8 @@ export class CategorySpendingSnapshot {
   @ApiPropertyOptional()
   color: string | null;
 
-  @ApiProperty()
-  total: number;
+  @ApiProperty({ nullable: true })
+  total: number | null;
 }
 
 export class MonthlyComparisonExpenses {
@@ -99,11 +99,11 @@ export class MonthlyComparisonExpenses {
   @ApiProperty({ type: [CategorySpendingComparisonItem] })
   comparison: CategorySpendingComparisonItem[];
 
-  @ApiProperty()
-  currentTotal: number;
+  @ApiProperty({ nullable: true })
+  currentTotal: number | null;
 
-  @ApiProperty()
-  previousTotal: number;
+  @ApiProperty({ nullable: true })
+  previousTotal: number | null;
 }
 
 export class TopCategoriesComparison {
@@ -205,6 +205,15 @@ export class MonthlyComparisonResponse {
 
   @ApiProperty()
   currency: string;
+
+  @ApiPropertyOptional({ example: true })
+  fxComplete?: boolean;
+
+  @ApiPropertyOptional({ type: [String] })
+  missingCurrencies?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  missingRatePairs?: string[];
 
   @ApiProperty({ type: MonthlyComparisonIncomeExpenses })
   incomeExpenses: MonthlyComparisonIncomeExpenses;

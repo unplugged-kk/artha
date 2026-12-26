@@ -4,6 +4,21 @@ import { tr } from "../i18n/translate";
 export const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * True for a date that exists in the calendar. The shape check alone accepted
+ * `2026-13-45`, which reached PostgreSQL and surfaced as a 500 instead of the
+ * documented 400.
+ */
+function isCalendarDate(value: string): boolean {
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
 const CURRENCY_CODE_REGEX = /^[A-Za-z]{3}$/;
 
 /**
@@ -112,7 +127,7 @@ export function validateDateParam(
   value: string | undefined,
   paramName: string,
 ): void {
-  if (value !== undefined && !DATE_REGEX.test(value)) {
+  if (value !== undefined && (!DATE_REGEX.test(value) || !isCalendarDate(value))) {
     throw new BadRequestException(
       tr(
         "errors.common.invalidDateParam",

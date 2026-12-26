@@ -230,12 +230,14 @@ artha/
 │   └── migrations/            # Incremental schema migrations
 ├── e2e/                       # End-to-end tests
 ├── helm/                      # Helm charts for Kubernetes
+├── docker-compose.yml         # Local production-target build with loopback access
 ├── docker-compose.dev.yml     # Development environment
 ├── docker-compose.prod.yml    # Production environment
 ├── docker-compose.demo.yml    # Demo environment
 ├── docker-compose.e2e.yml     # End-to-end test environment
 ├── docker-compose.zap.yml     # ZAP security-scan environment
 ├── docker-compose.cloudflare.yml # Cloudflare Tunnel overlay for the production stack
+├── docker-compose.private-v1.yml # Synthetic-only release overlay with isolated database and migration role
 ├── .env.example               # Environment variables template
 └── README.md
 ```

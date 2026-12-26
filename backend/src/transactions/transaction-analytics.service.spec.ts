@@ -198,6 +198,7 @@ describe("TransactionAnalyticsService", () => {
         totalExpenses: 0,
         netCashFlow: 0,
         transactionCount: 0,
+        nonVoidTransactionCount: 0,
         firstTransactionDate: null,
         lastTransactionDate: null,
         byCurrency: {},
@@ -306,6 +307,7 @@ describe("TransactionAnalyticsService", () => {
           totalExpenses: 800.5,
           netCashFlow: 699.5,
           transactionCount: 25,
+          nonVoidTransactionCount: 25,
         },
       });
     });
@@ -338,12 +340,14 @@ describe("TransactionAnalyticsService", () => {
         totalExpenses: 500,
         netCashFlow: 500,
         transactionCount: 10,
+        nonVoidTransactionCount: 10,
       });
       expect(result.byCurrency.EUR).toEqual({
         totalIncome: 2000,
         totalExpenses: 1200,
         netCashFlow: 800,
         transactionCount: 15,
+        nonVoidTransactionCount: 15,
       });
     });
 
@@ -368,6 +372,7 @@ describe("TransactionAnalyticsService", () => {
         totalExpenses: 0,
         netCashFlow: 0,
         transactionCount: 0,
+        nonVoidTransactionCount: 0,
       });
     });
 
@@ -2869,7 +2874,7 @@ describe("TransactionAnalyticsService", () => {
       });
 
       expect(mockQueryBuilder.orderBy).toHaveBeenCalledWith(
-        "SUM(ABS(COALESCE(splits.amount, transaction.amount)))",
+        "SUM(ABS(CASE WHEN transaction.status IS DISTINCT FROM 'VOID' THEN COALESCE(splits.amount, transaction.amount) ELSE 0 END))",
         "DESC",
       );
       expect(mockQueryBuilder.limit).toHaveBeenCalledWith(500);

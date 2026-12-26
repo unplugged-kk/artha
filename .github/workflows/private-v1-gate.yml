@@ -1,0 +1,64 @@
+name: Private V1 acceptance gate
+
+on:
+  push:
+    branches: [release/artha-private-v1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: private-v1-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  acceptance:
+    if: github.ref == 'refs/heads/release/artha-private-v1'
+    runs-on: ubuntu-24.04
+    # Suites run serially; the complete backend unit run alone took 164 minutes on the VPS.
+    timeout-minutes: 360
+    env:
+      CI: 'true'
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+            frontend/package-lock.json
+            e2e/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          npm ci
+          npm --prefix backend ci
+          npm --prefix frontend ci
+          npm --prefix e2e ci
+      - name: Install test infrastructure
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client gpg
+          docker version
+          node e2e/node_modules/@playwright/test/cli.js install --with-deps chromium firefox
+          docker pull postgres:16-alpine
+          gpg --version
+      - name: Run complete acceptance gate
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm run quality
+      - name: Retain release verdict and per-check evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: private-v1-quality-${{ github.sha }}-${{ github.run_attempt }}
+          path: quality-results/*/summary.json
+          if-no-files-found: error
+          retention-days: 14

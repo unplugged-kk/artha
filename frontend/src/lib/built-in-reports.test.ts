@@ -23,6 +23,11 @@ describe('builtInReportsApi', () => {
     expect(apiClient.get).toHaveBeenCalledWith('/built-in-reports/spending-by-payee', { params });
   });
 
+  it('withholds converted report data and carries the missing FX pairs', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: { fxComplete: false, missingRatePairs: ['USD->CAD'], totalSpending: null } });
+    await expect(builtInReportsApi.getSpendingByCategory(params)).rejects.toMatchObject({ missingRatePairs: ['USD->CAD'] });
+  });
+
   it('getIncomeBySource fetches with params', async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ data: { sources: [] } });
     await builtInReportsApi.getIncomeBySource(params);

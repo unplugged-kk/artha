@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Artha quality report</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f6f2;
+        --fg: #1d241f;
+        --muted: #55615a;
+        --card: #ffffff;
+        --line: #d8dcd6;
+        --pass: #1c6b3a;
+        --pass-bg: #e7f4ec;
+        --fail: #8a2a1e;
+        --fail-bg: #fbeceb;
+        --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #121614;
+          --fg: #e8ece8;
+          --muted: #a6b1aa;
+          --card: #1b211d;
+          --line: #303832;
+          --pass: #8fd6a6;
+          --pass-bg: #17301f;
+          --fail: #f2a79c;
+          --fail-bg: #371c18;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      main {
+        max-width: 68rem;
+        margin: 0 auto;
+        padding: 2rem 1.25rem 4rem;
+      }
+      h1 {
+        font-size: 1.5rem;
+        margin: 0 0 0.25rem;
+      }
+      h2 {
+        font-size: 1rem;
+        margin: 2rem 0 0.5rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+      }
+      .subtitle {
+        margin: 0 0 1.5rem;
+        color: var(--muted);
+      }
+      .untrusted {
+        margin: 0 0 1.25rem;
+        padding: 0.75rem 1rem;
+        border-left: 4px solid var(--fail);
+        background: var(--fail-bg);
+        font-size: 0.92rem;
+      }
+      .picker {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 0.5rem;
+        padding: 1rem;
+      }
+      .verdicts {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+        gap: 1rem;
+      }
+      .verdict {
+        border: 1px solid var(--line);
+        border-radius: 0.5rem;
+        padding: 1rem;
+        background: var(--card);
+      }
+      .verdict h2 {
+        margin: 0;
+      }
+      .verdict.pass {
+        border-color: var(--pass);
+        background: var(--pass-bg);
+      }
+      .verdict.fail {
+        border-color: var(--fail);
+        background: var(--fail-bg);
+      }
+      .verdict.pass .verdict-label {
+        color: var(--pass);
+      }
+      .verdict.fail .verdict-label {
+        color: var(--fail);
+      }
+      .verdict-label {
+        font-size: 1.35rem;
+        font-weight: 700;
+        margin: 0.25rem 0;
+      }
+      .reason {
+        margin: 0.25rem 0;
+      }
+      dl.facts dd.critical {
+        color: var(--fail);
+        font-weight: 600;
+      }
+      dl.facts {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 0.35rem 1rem;
+        margin: 0;
+      }
+      dl.facts dt {
+        color: var(--muted);
+      }
+      dl.facts dd {
+        margin: 0;
+        font-family: var(--mono);
+        word-break: break-word;
+      }
+      ul.blockers {
+        margin: 0;
+        padding-left: 1.25rem;
+      }
+      table.suites {
+        width: 100%;
+        border-collapse: collapse;
+        background: var(--card);
+      }
+      table.suites th,
+      table.suites td {
+        text-align: left;
+        padding: 0.5rem 0.6rem;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      table.suites th {
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+      }
+      td.path {
+        font-family: var(--mono);
+        font-size: 0.8rem;
+        word-break: break-all;
+      }
+      td.status {
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      td.status.verified {
+        color: var(--pass);
+      }
+      td.status.failed,
+      td.status.blocked {
+        color: var(--fail);
+      }
+      .note {
+        margin-top: 1.5rem;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="picker">
+        <label for="summary-file"><strong>Select a quality summary.json</strong></label>
+        <p class="subtitle">
+          Read locally in this browser tab. Nothing is uploaded, no tests are started and
+          no paths in the file are opened.
+        </p>
+        <input id="summary-file" type="file" accept="application/json,.json" />
+      </div>
+      <div id="report" aria-live="polite"></div>
+      <noscript>
+        <p>This viewer needs JavaScript to read a local file. It makes no network requests.</p>
+      </noscript>
+    </main>
+    <script src="report-model.js"></script>
+    <script>
+      (function () {
+        var model = window.QualityReportModel;
+        var reportRoot = document.getElementById('report');
+        var input = document.getElementById('summary-file');
+
+        input.addEventListener('change', function () {
+          var file = input.files && input.files[0];
+          if (!file) return;
+
+          file
+            .text()
+            .then(function (text) {
+              var parsed;
+              try {
+                parsed = JSON.parse(text);
+              } catch (error) {
+                model.renderError(document, reportRoot, 'the file is not valid JSON');
+                return;
+              }
+              var result = model.classifySummary(parsed);
+              if (!result.ok) {
+                model.renderError(document, reportRoot, result.error);
+                return;
+              }
+              model.renderReport(document, reportRoot, result.report);
+            })
+            .catch(function () {
+              model.renderError(document, reportRoot, 'the file could not be read');
+            });
+        });
+      })();
+    </script>
+  </body>
+</html>

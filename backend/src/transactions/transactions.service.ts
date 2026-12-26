@@ -5,6 +5,7 @@ import {
   Inject,
   forwardRef,
   Logger,
+  Optional,
 } from "@nestjs/common";
 import { Brackets, EntityManager, In, DataSource } from "typeorm";
 import {
@@ -53,6 +54,11 @@ import {
   payloadHasCrossOwnerTransfer,
 } from "../delegation/transfer-mask.util";
 import { TransactionReconciliationService } from "./transaction-reconciliation.service";
+import {
+  OrdinaryCashSummaryService,
+  OrdinaryPeriodGranularity,
+  OrdinarySummaryFilters,
+} from "./ordinary-cash-summary.service";
 import { TransactionAnalyticsService } from "./transaction-analytics.service";
 import {
   TransactionBulkUpdateService,
@@ -241,6 +247,8 @@ export class TransactionsService {
     private dataSource: DataSource,
     private actionHistoryService: ActionHistoryService,
     private crossOwnerAccess: CrossOwnerAccessService,
+    @Optional()
+    private readonly ordinaryCashSummaryService?: OrdinaryCashSummaryService,
   ) {}
 
   /**
@@ -2854,6 +2862,60 @@ export class TransactionsService {
       undefined,
       tagIds,
       jointAccountIds,
+    );
+  }
+
+  async getOrdinarySummary(userId: string, filters: OrdinarySummaryFilters) {
+    if (!this.ordinaryCashSummaryService) {
+      throw new BadRequestException("Ordinary cash summary service unavailable");
+    }
+    return this.ordinaryCashSummaryService.getOrdinarySummary(userId, filters);
+  }
+
+  async getOrdinaryCategoryBreakdown(
+    userId: string,
+    filters: OrdinarySummaryFilters & {
+      rollupToParent?: boolean;
+      onlyExpenseCategories?: boolean;
+    },
+  ) {
+    if (!this.ordinaryCashSummaryService) {
+      throw new BadRequestException("Ordinary cash summary service unavailable");
+    }
+    return this.ordinaryCashSummaryService.getOrdinaryCategoryBreakdown(
+      userId,
+      filters,
+    );
+  }
+
+  async getOrdinaryPeriodSeries(
+    userId: string,
+    filters: OrdinarySummaryFilters & {
+      granularity?: OrdinaryPeriodGranularity;
+    },
+  ) {
+    if (!this.ordinaryCashSummaryService) {
+      throw new BadRequestException("Ordinary cash summary service unavailable");
+    }
+    return this.ordinaryCashSummaryService.getOrdinaryPeriodSeries(
+      userId,
+      filters,
+    );
+  }
+
+  async getOrdinaryPayeeBreakdown(
+    userId: string,
+    filters: OrdinarySummaryFilters & {
+      applyPrivacyThreshold?: boolean;
+      minAggregationCount?: number;
+    },
+  ) {
+    if (!this.ordinaryCashSummaryService) {
+      throw new BadRequestException("Ordinary cash summary service unavailable");
+    }
+    return this.ordinaryCashSummaryService.getOrdinaryPayeeBreakdown(
+      userId,
+      filters,
     );
   }
 

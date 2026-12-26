@@ -24,6 +24,7 @@ import {
   ApiTags,
 } from "@nestjs/swagger";
 import { AuthGuard } from "@nestjs/passport";
+import { SyntheticOnlyGuard } from "../../common/guards/synthetic-only.guard";
 import { tr } from "../../i18n/translate";
 import { ImportJob } from "./entities/import-job.entity";
 import { MnyImportError } from "./mny-errors";
@@ -80,7 +81,7 @@ function toJobDto(job: ImportJob): MnyImportJobDto {
 
 @ApiTags("Import")
 @ApiBearerAuth()
-@UseGuards(AuthGuard("jwt"))
+@UseGuards(AuthGuard("jwt"), SyntheticOnlyGuard)
 @Controller("import/mny")
 export class MnyImportController {
   constructor(

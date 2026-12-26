@@ -247,6 +247,73 @@ export class TransactionsController {
     };
   }
 
+  private async resolveOrdinaryQueryFilters(
+    req: { user: { id: string; realUserId?: string; isActing?: boolean } },
+    params: {
+      accountId?: string;
+      accountIds?: string;
+      startDate?: string;
+      endDate?: string;
+      categoryId?: string;
+      categoryIds?: string;
+      payeeId?: string;
+      payeeIds?: string;
+      search?: string;
+      amountFrom?: string;
+      amountTo?: string;
+      tagIds?: string;
+    },
+  ) {
+    validateDateParam(params.startDate, "startDate");
+    validateDateParam(params.endDate, "endDate");
+
+    const parsedAmountFrom =
+      params.amountFrom !== undefined
+        ? parseFloat(params.amountFrom)
+        : undefined;
+    if (parsedAmountFrom !== undefined && isNaN(parsedAmountFrom)) {
+      throw new BadRequestException(
+        tr(
+          "errors.transactions.amountFromMustBeNumber",
+          "amountFrom must be a number",
+        ),
+      );
+    }
+
+    const parsedAmountTo =
+      params.amountTo !== undefined ? parseFloat(params.amountTo) : undefined;
+    if (parsedAmountTo !== undefined && isNaN(parsedAmountTo)) {
+      throw new BadRequestException(
+        tr(
+          "errors.transactions.amountToMustBeNumber",
+          "amountTo must be a number",
+        ),
+      );
+    }
+
+    const effectiveAccountIds = parseIds(params.accountIds, params.accountId);
+    const scope = await this.resolveOwnContextJointScope(
+      req,
+      effectiveAccountIds,
+    );
+
+    return {
+      userId: scope.userId,
+      filters: {
+        accountIds: effectiveAccountIds,
+        startDate: params.startDate,
+        endDate: params.endDate,
+        categoryIds: parseCategoryIds(params.categoryIds ?? params.categoryId),
+        payeeIds: parseIds(params.payeeIds, params.payeeId),
+        search: params.search,
+        amountMin: parsedAmountFrom,
+        amountMax: parsedAmountTo,
+        tagIds: parseUuids(params.tagIds),
+        includeJointAccountIds: scope.jointAccountIds,
+      },
+    };
+  }
+
   @Post()
   @ApiOperation({ summary: "Create a new transaction" })
   @ApiResponse({ status: 201, description: "Transaction created successfully" })
@@ -722,6 +789,229 @@ export class TransactionsController {
       parseUuids(tagIdsParam),
       scope.jointAccountIds,
     );
+  }
+
+  @Get("ordinary-summary")
+  @ApiOperation({
+    summary:
+      "Get authoritative ordinary income, ordinary expenses, net ordinary cash flow, unclassified credits, and FX completeness",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Ordinary cash summary retrieved successfully",
+  })
+  @ApiResponse({ status: 400, description: "Invalid query parameters" })
+  @ApiResponse({ status: 401, description: "Unauthorized" })
+  async getOrdinarySummary(
+    @Request() req,
+    @Query("accountId") accountId?: string,
+    @Query("accountIds") accountIds?: string,
+    @Query("startDate") startDate?: string,
+    @Query("endDate") endDate?: string,
+    @Query("categoryId") categoryId?: string,
+    @Query("categoryIds") categoryIds?: string,
+    @Query("payeeId") payeeId?: string,
+    @Query("payeeIds") payeeIds?: string,
+    @Query("search") search?: string,
+    @Query("amountFrom") amountFrom?: string,
+    @Query("amountTo") amountTo?: string,
+    @Query("tagIds") tagIdsParam?: string,
+  ) {
+    const resolved = await this.resolveOrdinaryQueryFilters(req, {
+      accountId,
+      accountIds,
+      startDate,
+      endDate,
+      categoryId,
+      categoryIds,
+      payeeId,
+      payeeIds,
+      search,
+      amountFrom,
+      amountTo,
+      tagIds: tagIdsParam,
+    });
+    return this.transactionsService.getOrdinarySummary(
+      resolved.userId,
+      resolved.filters,
+    );
+  }
+
+  @Get("ordinary-category-breakdown")
+  @ApiOperation({
+    summary:
+      "Get backend-authoritative ordinary category breakdown with refund netting and FX completeness",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Ordinary category breakdown retrieved successfully",
+  })
+  @ApiResponse({ status: 400, description: "Invalid query parameters" })
+  @ApiResponse({ status: 401, description: "Unauthorized" })
+  async getOrdinaryCategoryBreakdown(
+    @Request() req,
+    @Query("accountId") accountId?: string,
+    @Query("accountIds") accountIds?: string,
+    @Query("startDate") startDate?: string,
+    @Query("endDate") endDate?: string,
+    @Query("categoryId") categoryId?: string,
+    @Query("categoryIds") categoryIds?: string,
+    @Query("payeeId") payeeId?: string,
+    @Query("payeeIds") payeeIds?: string,
+    @Query("search") search?: string,
+    @Query("amountFrom") amountFrom?: string,
+    @Query("amountTo") amountTo?: string,
+    @Query("tagIds") tagIdsParam?: string,
+    @Query("rollupToParent") rollupToParent?: string,
+    @Query("onlyExpenseCategories") onlyExpenseCategories?: string,
+  ) {
+    const resolved = await this.resolveOrdinaryQueryFilters(req, {
+      accountId,
+      accountIds,
+      startDate,
+      endDate,
+      categoryId,
+      categoryIds,
+      payeeId,
+      payeeIds,
+      search,
+      amountFrom,
+      amountTo,
+      tagIds: tagIdsParam,
+    });
+    if (
+      rollupToParent !== undefined &&
+      rollupToParent !== "true" &&
+      rollupToParent !== "false"
+    ) {
+      throw new BadRequestException("rollupToParent must be a boolean");
+    }
+    if (
+      onlyExpenseCategories !== undefined &&
+      onlyExpenseCategories !== "true" &&
+      onlyExpenseCategories !== "false"
+    ) {
+      throw new BadRequestException("onlyExpenseCategories must be a boolean");
+    }
+    return this.transactionsService.getOrdinaryCategoryBreakdown(
+      resolved.userId,
+      {
+        ...resolved.filters,
+        rollupToParent: rollupToParent === "true",
+        onlyExpenseCategories:
+          onlyExpenseCategories !== undefined
+            ? onlyExpenseCategories === "true"
+            : true,
+      },
+    );
+  }
+
+  @Get("ordinary-period-series")
+  @ApiOperation({
+    summary:
+      "Get backend-authoritative ordinary income/expenses series by week, month, or year",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Ordinary period series retrieved successfully",
+  })
+  @ApiResponse({ status: 400, description: "Invalid query parameters" })
+  @ApiResponse({ status: 401, description: "Unauthorized" })
+  async getOrdinaryPeriodSeries(
+    @Request() req,
+    @Query("accountId") accountId?: string,
+    @Query("accountIds") accountIds?: string,
+    @Query("startDate") startDate?: string,
+    @Query("endDate") endDate?: string,
+    @Query("categoryId") categoryId?: string,
+    @Query("categoryIds") categoryIds?: string,
+    @Query("payeeId") payeeId?: string,
+    @Query("payeeIds") payeeIds?: string,
+    @Query("search") search?: string,
+    @Query("amountFrom") amountFrom?: string,
+    @Query("amountTo") amountTo?: string,
+    @Query("tagIds") tagIdsParam?: string,
+    @Query("granularity") granularity?: string,
+  ) {
+    const resolved = await this.resolveOrdinaryQueryFilters(req, {
+      accountId,
+      accountIds,
+      startDate,
+      endDate,
+      categoryId,
+      categoryIds,
+      payeeId,
+      payeeIds,
+      search,
+      amountFrom,
+      amountTo,
+      tagIds: tagIdsParam,
+    });
+    if (
+      granularity !== undefined &&
+      granularity !== "week" &&
+      granularity !== "month" &&
+      granularity !== "year"
+    ) {
+      throw new BadRequestException(
+        "granularity must be 'week', 'month', or 'year'",
+      );
+    }
+    return this.transactionsService.getOrdinaryPeriodSeries(resolved.userId, {
+      ...resolved.filters,
+      granularity: (granularity as "week" | "month" | "year") ?? "month",
+    });
+  }
+
+  @Get("ordinary-payee-summary")
+  @ApiOperation({
+    summary:
+      "Get gross ordinary outflows and separate credits for an explicitly selected payee",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Ordinary payee summary retrieved successfully",
+  })
+  @ApiResponse({ status: 400, description: "Invalid query parameters" })
+  @ApiResponse({ status: 401, description: "Unauthorized" })
+  async getOrdinaryPayeeSummary(
+    @Request() req,
+    @Query("accountId") accountId?: string,
+    @Query("accountIds") accountIds?: string,
+    @Query("startDate") startDate?: string,
+    @Query("endDate") endDate?: string,
+    @Query("payeeId") payeeId?: string,
+    @Query("payeeIds") payeeIds?: string,
+    @Query("categoryId") categoryId?: string,
+    @Query("categoryIds") categoryIds?: string,
+    @Query("search") search?: string,
+    @Query("amountFrom") amountFrom?: string,
+    @Query("amountTo") amountTo?: string,
+    @Query("tagIds") tagIdsParam?: string,
+  ) {
+    const resolved = await this.resolveOrdinaryQueryFilters(req, {
+      accountId,
+      accountIds,
+      startDate,
+      endDate,
+      categoryId,
+      categoryIds,
+      payeeId,
+      payeeIds,
+      search,
+      amountFrom,
+      amountTo,
+      tagIds: tagIdsParam,
+    });
+    if (!resolved.filters.payeeIds || resolved.filters.payeeIds.length === 0) {
+      throw new BadRequestException("payeeId is required");
+    }
+    // The caller already selected this payee in their own ledger, so no
+    // aggregation threshold applies; aggregate payee reports still fold.
+    return this.transactionsService.getOrdinaryPayeeBreakdown(resolved.userId, {
+      ...resolved.filters,
+      applyPrivacyThreshold: false,
+    });
   }
 
   @Get("grouped-totals")

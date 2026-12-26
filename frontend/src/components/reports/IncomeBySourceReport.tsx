@@ -51,7 +51,7 @@ export function IncomeBySourceReport() {
 
   const { start: rangeStart, end: rangeEnd } = resolvedRange;
 
-  const { data: response, isLoading, error, reload } = useReportData(
+  const { data: loaded, isLoading, error, reload } = useReportData(
     () =>
       isValid
         ? builtInReportsApi.getIncomeBySource({
@@ -61,6 +61,7 @@ export function IncomeBySourceReport() {
         : Promise.resolve(null),
     [isValid, rangeStart, rangeEnd],
   );
+  const response = isLoading || error ? null : loaded;
 
   const chartData = useMemo<ChartDataItem[]>(() => {
     if (!response) return [];
@@ -192,7 +193,7 @@ export function IncomeBySourceReport() {
           into) stay mounted across a reload. */}
       <div ref={chartRef} className="bg-white dark:bg-gray-800 rounded-lg shadow dark:shadow-gray-700/50 px-2 py-4 sm:p-6">
         {error ? (
-          <ReportError onRetry={reload} />
+          <ReportError error={error} onRetry={reload} />
         ) : isLoading ? (
           <div className="space-y-4">
             <Skeleton className="h-8 w-1/3" />

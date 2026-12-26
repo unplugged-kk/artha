@@ -7,6 +7,7 @@ import {
   Req,
   Res,
   OnModuleDestroy,
+  UseGuards,
 } from "@nestjs/common";
 import { ApiTags, ApiExcludeController } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
@@ -24,6 +25,7 @@ import {
   toWebRequest,
 } from "@modelcontextprotocol/node";
 import { SkipCsrf } from "../common/decorators/skip-csrf.decorator";
+import { SyntheticOnlyGuard } from "../common/guards/synthetic-only.guard";
 import { SetMetadata } from "@nestjs/common";
 import { SKIP_PASSWORD_CHECK_KEY } from "../auth/guards/must-change-password.guard";
 import { McpServerService } from "./mcp-server.service";
@@ -64,6 +66,7 @@ const SkipPasswordCheck = () => SetMetadata(SKIP_PASSWORD_CHECK_KEY, true);
 @ApiTags("MCP")
 @SkipCsrf()
 @SkipPasswordCheck()
+@UseGuards(SyntheticOnlyGuard)
 @Controller("mcp")
 export class McpHttpController implements OnModuleDestroy {
   private static readonly SESSION_TTL_MS = 3_600_000; // 1 hour

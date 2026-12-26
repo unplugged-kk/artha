@@ -63,6 +63,8 @@ const mockAuthService = {
 
 const mockOidcService = {
   enabled: false,
+  connections: [],
+  getLogoutUrl: jest.fn(),
   generateState: jest.fn(),
   generateNonce: jest.fn(),
   generateCodeVerifier: jest.fn(),
@@ -367,6 +369,8 @@ describe("AuthController (e2e)", () => {
       expect(res.body).toEqual({
         local: true,
         oidc: false,
+        // No connections are advertised while OIDC itself is disabled.
+        oidcConnections: [],
         registration: true,
         smtp: false,
         force2fa: false,
@@ -459,6 +463,21 @@ describe("AuthController (e2e)", () => {
       expect(res.body).toEqual({ message: "Logged out successfully" });
       // Should not attempt to revoke if no cookie was provided
       expect(mockAuthService.revokeRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it("should hand the provider logout URL to the client when OIDC supplies one", async () => {
+      mockOidcService.getLogoutUrl.mockReturnValueOnce(
+        "https://idp.example.invalid/v2/logout",
+      );
+
+      const res = await request(app.getHttpServer())
+        .post("/auth/logout")
+        .expect(201);
+
+      expect(res.body).toEqual({
+        message: "Logged out successfully",
+        logoutUrl: "https://idp.example.invalid/v2/logout",
+      });
     });
   });
 

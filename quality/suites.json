@@ -1,0 +1,285 @@
+[
+  {
+    "name": "docs-manifests",
+    "description": "Documentation describes files and defaults that exist.",
+    "command": [
+      "node",
+      "scripts/check-docs-manifests.mjs"
+    ],
+    "isolation": "static",
+    "destructive": false,
+    "timeoutMs": 120000
+  },
+  {
+    "name": "migration-prefixes",
+    "description": "Migration filenames are unique and well formed.",
+    "command": [
+      "node",
+      "scripts/check-migration-prefixes.mjs"
+    ],
+    "isolation": "static",
+    "destructive": false,
+    "timeoutMs": 120000
+  },
+  {
+    "name": "env-docs",
+    "description": "Every referenced environment variable is documented.",
+    "command": [
+      "node",
+      "scripts/check-env-docs.mjs"
+    ],
+    "isolation": "static",
+    "destructive": false,
+    "timeoutMs": 120000
+  },
+  {
+    "name": "quality-runner",
+    "description": "Self-test of the runner's status decisions and evidence handling.",
+    "command": [
+      "node",
+      "--test",
+      "scripts/quality-runner.test.mjs"
+    ],
+    "isolation": "static",
+    "destructive": false,
+    "timeoutMs": 120000
+  },
+  {
+    "name": "quality-pg",
+    "description": "Safety tests for disposable PostgreSQL provisioning (fake driver, no Docker).",
+    "command": [
+      "node",
+      "--test",
+      "scripts/lib/quality-pg.test.mjs"
+    ],
+    "isolation": "static",
+    "destructive": false,
+    "timeoutMs": 120000
+  },
+  {
+    "name": "ci-trigger",
+    "description": "CI triggers cover release/** and publishing stays main-only.",
+    "command": [
+      "node",
+      "--test",
+      "scripts/ci-trigger.test.mjs"
+    ],
+    "isolation": "static",
+    "destructive": false,
+    "timeoutMs": 120000
+  },
+  {
+    "name": "browser-stack-config",
+    "description": "Static contract for the generated browser stack: unique project/credentials, loopback-only frontend port, ownership labels, no mutable tags.",
+    "command": [
+      "node",
+      "--test",
+      "scripts/lib/browser-stack.test.mjs"
+    ],
+    "isolation": "static",
+    "destructive": false,
+    "timeoutMs": 120000
+  },
+  {
+    "name": "backend-unit",
+    "description": "Backend unit tests (jest, machine-readable JSON report).",
+    "command": [
+      "node",
+      "scripts/run-backend-unit.mjs"
+    ],
+    "isolation": "static",
+    "destructive": false,
+    "prerequisites": [
+      "backend/node_modules installed"
+    ],
+    "timeoutMs": 10800000
+  },
+  {
+    "name": "frontend-unit",
+    "description": "Frontend unit tests (vitest, machine-readable JSON report).",
+    "command": [
+      "node",
+      "scripts/run-frontend-unit.mjs"
+    ],
+    "isolation": "static",
+    "destructive": false,
+    "prerequisites": [
+      "frontend/node_modules installed",
+      "frontend/public/vendor populated by pretest"
+    ],
+    "timeoutMs": 3600000
+  },
+  {
+    "name": "private-v1-compose",
+    "description": "Static contract for the private Cloudflare Compose stack (no ports, digest-pinned images, separated bootstrap/app role). Supplementary: not runtime or private-access proof.",
+    "command": [
+      "node",
+      "--test",
+      "scripts/private-v1-compose.test.mjs"
+    ],
+    "isolation": "static",
+    "destructive": false,
+    "prerequisites": [
+      "docker compose v2 with !reset/!override support"
+    ],
+    "timeoutMs": 120000
+  },
+  {
+    "name": "integration",
+    "description": "Full 54 committed PostgreSQL integration suites run serially in bounded batches inside a runner-provisioned disposable database.",
+    "command": [
+      "node",
+      "scripts/run-integration-54.mjs"
+    ],
+    "isolation": "disposable",
+    "destructive": true,
+    "prerequisites": [
+      "Docker daemon reachable",
+      "postgres:16-alpine image available locally",
+      "runner provisions a unique disposable database"
+    ],
+    "timeoutMs": 2400000
+  },
+  {
+    "name": "api",
+    "description": "Backend API end-to-end suites against a runner-provisioned disposable PostgreSQL database; JSON report written inside this run evidence directory.",
+    "command": [
+      "node",
+      "scripts/run-api-suites.mjs"
+    ],
+    "isolation": "disposable",
+    "destructive": true,
+    "prerequisites": [
+      "Docker daemon reachable",
+      "postgres:16-alpine image available locally",
+      "runner provisions a unique disposable database"
+    ],
+    "timeoutMs": 600000
+  },
+  {
+    "name": "browser",
+    "description": "Playwright browser journeys run serially against a fresh runner-owned stack (generated credentials, ephemeral port, production images, RLS_MODE=enforce).",
+    "command": [
+      "node",
+      "scripts/run-browser-fresh.mjs"
+    ],
+    "isolation": "self-provisioned",
+    "destructive": true,
+    "prerequisites": [
+      "Docker daemon reachable",
+      "node:24-alpine and node:24-slim images available or pullable",
+      "network access for the builder stages npm ci",
+      "Chromium installed for the installed Playwright version",
+      "the script creates and removes only its own labelled stack"
+    ],
+    "timeoutMs": 2700000
+  },
+  {
+    "name": "app-role-rls",
+    "description": "Non-superuser NOBYPASSRLS application-role RLS verification in a disposable schema+migrations database (bootstrap credentials withheld).",
+    "command": [
+      "node",
+      "scripts/verify-app-role-rls.mjs"
+    ],
+    "isolation": "disposable",
+    "destructive": true,
+    "prerequisites": [
+      "Docker daemon reachable",
+      "postgres:16-alpine image available locally",
+      "runner provisions a unique disposable database"
+    ],
+    "timeoutMs": 600000
+  },
+  {
+    "name": "backup-recovery",
+    "description": "Synthetic PostgreSQL backup/recovery: two separate disposable instances, encrypted (AES256) dump, restore, ledger comparison, and full app-role RLS verification on the restored copy.",
+    "command": [
+      "node",
+      "scripts/private-v1-pg-recovery.mjs"
+    ],
+    "isolation": "self-provisioned",
+    "destructive": true,
+    "prerequisites": [
+      "Docker daemon reachable",
+      "postgres:16-alpine image available locally",
+      "gpg present on the host",
+      "script provisions and disposes its own two labelled instances"
+    ],
+    "timeoutMs": 900000
+  },
+  {
+    "name": "production-image",
+    "description": "Builds both production targets from this checkout, verifies non-root user and revision labels, and serves /health/ready against the runner-provisioned database.",
+    "command": [
+      "node",
+      "scripts/verify-production-image.mjs"
+    ],
+    "isolation": "disposable",
+    "destructive": true,
+    "prerequisites": [
+      "Docker daemon reachable",
+      "node:24-alpine and node:24-slim images available or pullable",
+      "network access for the builder stages' npm ci",
+      "runner provisions a unique disposable database"
+    ],
+    "timeoutMs": 2400000
+  },
+  {
+    "name": "integration-financial",
+    "description": "Financial PostgreSQL suites plus the golden ledger fixture, ordinary-cash summary, and ordinary endpoint contracts, in a runner-provisioned disposable database.",
+    "command": [
+      "node",
+      "--max-old-space-size=3072",
+      "node_modules/jest/bin/jest.js",
+      "--config",
+      "./test/jest-e2e.json",
+      "--runInBand",
+      "--silent",
+      "--runTestsByPath",
+      "test/integration/import-source-accounts.integration.spec.ts",
+      "test/integration/transactions.integration.spec.ts",
+      "test/integration/transfers.integration.spec.ts",
+      "test/integration/balance-delta-recompute.integration.spec.ts",
+      "test/integration/budget-split-transfer-spending.integration.spec.ts",
+      "test/integration/golden-financial-fixture.integration.spec.ts",
+      "test/integration/ordinary-cash-summary.integration.spec.ts",
+      "test/integration/ordinary-endpoints.integration.spec.ts"
+    ],
+    "isolation": "disposable",
+    "destructive": true,
+    "prerequisites": [
+      "Docker daemon reachable",
+      "postgres:16-alpine image available locally",
+      "runner provisions a unique disposable database"
+    ],
+    "timeoutMs": 1800000
+  },
+  {
+    "name": "integration-rls",
+    "description": "RLS suites (isolated transpilation, no type-check) in a runner-provisioned disposable database.",
+    "command": [
+      "node",
+      "--max-old-space-size=3072",
+      "node_modules/jest/bin/jest.js",
+      "--config",
+      "./test/jest-e2e.json",
+      "--runInBand",
+      "--silent",
+      "--transform",
+      "{\"^.+\\\\.(t|j)s$\": [\"ts-jest\", {\"isolatedModules\": true, \"diagnostics\": false}]}",
+      "--runTestsByPath",
+      "test/integration/rls-harness.integration.spec.ts",
+      "test/integration/rls-enforcement.integration.spec.ts",
+      "test/integration/runtime-role.integration.spec.ts",
+      "test/integration/rls-enable.integration.spec.ts"
+    ],
+    "isolation": "disposable",
+    "destructive": true,
+    "prerequisites": [
+      "Docker daemon reachable",
+      "postgres:16-alpine image available locally",
+      "runner provisions a unique disposable database"
+    ],
+    "timeoutMs": 1800000
+  }
+]

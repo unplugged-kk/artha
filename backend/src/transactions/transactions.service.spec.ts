@@ -4561,12 +4561,16 @@ describe("TransactionsService", () => {
         totalExpenses: 200,
         netCashFlow: 300,
         transactionCount: 10,
+        // No VOID rows in this fixture: the average denominator equals the
+        // register count (VOID rows would raise transactionCount only).
+        nonVoidTransactionCount: 10,
       });
       expect(result.byCurrency.CAD).toEqual({
         totalIncome: 300,
         totalExpenses: 100,
         netCashFlow: 200,
         transactionCount: 5,
+        nonVoidTransactionCount: 5,
       });
     });
 

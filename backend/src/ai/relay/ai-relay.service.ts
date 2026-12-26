@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { randomUUID } from "crypto";
+import { assertSyntheticBoundary } from "../../common/guards/synthetic-only.guard";
 import {
   RelayAttachmentRef,
   RelayClaimedPrompt,
@@ -301,6 +302,7 @@ export class AiRelayService {
     onEnqueued?: (promptId: string) => void,
     attachments?: AttachmentDto[],
   ): Promise<RelayResponse> {
+    assertSyntheticBoundary();
     // Validate and persist any attachments up front so a bad upload rejects the
     // request synchronously (the controller maps the thrown BadRequestException
     // to an error SSE event) before the prompt is ever queued.

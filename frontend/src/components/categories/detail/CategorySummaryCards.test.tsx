@@ -48,7 +48,10 @@ function detailFixture(overrides: Partial<CategoryDetail> = {}): CategoryDetail 
   };
 }
 
-const spending: CategoryPeriodTotals = { income: 0, expenses: 900, net: -900 };
+const ordinary = (headline: number, grossMovement = Math.abs(headline)): CategoryPeriodTotals => ({
+  headline, grossMovement, currency: 'CAD', ordinaryTransactionCount: 10, missingRatePairs: [],
+});
+const spending = ordinary(900);
 
 function renderCards(
   options: {
@@ -85,7 +88,7 @@ describe('CategorySummaryCards', () => {
   });
 
   it('headlines an income category as money received, in green', () => {
-    const income = { income: 5000, expenses: 0, net: 5000 };
+    const income = ordinary(5000);
     renderCards({
       detail: detailFixture({ category: category({ isIncome: true }) }),
       lifetime: income,
@@ -99,14 +102,14 @@ describe('CategorySummaryCards', () => {
   // Issue #1125: a refund filed against an expense category was dropped from
   // the headline, which then disagreed with the register's own balance.
   it('nets a credit filed against an expense category out of the headline', () => {
-    const netted = { income: 6.18, expenses: 23212.25, net: -23206.07 };
+    const netted = ordinary(23206.07, 23218.43);
     renderCards({ lifetime: netted, thisYear: netted });
     expect(screen.getByText(/23,206\.07/)).toBeInTheDocument();
     expect(screen.queryByText(/23,212\.25/)).toBeNull();
   });
 
   it('nets a debit filed against an income category out of the headline', () => {
-    const netted = { income: 5000, expenses: 250, net: 4750 };
+    const netted = ordinary(4750, 5250);
     renderCards({
       detail: detailFixture({ category: category({ isIncome: true }) }),
       lifetime: netted,
@@ -118,8 +121,8 @@ describe('CategorySummaryCards', () => {
 
   it('measures the year-over-year change on the netted figures', () => {
     renderCards({
-      thisYear: { income: 200, expenses: 1400, net: -1200 },
-      lastYear: { income: 0, expenses: 1000, net: -1000 },
+      thisYear: ordinary(1200, 1600),
+      lastYear: ordinary(1000),
     });
     // 1200 against 1000, not the gross 1400 against 1000.
     expect(
@@ -129,8 +132,8 @@ describe('CategorySummaryCards', () => {
 
   it('notes the year-over-year change against the same period', () => {
     renderCards({
-      thisYear: { income: 0, expenses: 1200, net: -1200 },
-      lastYear: { income: 0, expenses: 1000, net: -1000 },
+      thisYear: ordinary(1200),
+      lastYear: ordinary(1000),
     });
     expect(
       screen.getByText(/\+20(\.00)?% vs same period last year/),
@@ -138,7 +141,7 @@ describe('CategorySummaryCards', () => {
   });
 
   it('says when the category is new against last year', () => {
-    renderCards({ lastYear: { income: 0, expenses: 0, net: 0 } });
+    renderCards({ lastYear: ordinary(0) });
     expect(screen.getByText('Nothing in this period last year')).toBeInTheDocument();
   });
 

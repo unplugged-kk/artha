@@ -245,6 +245,7 @@
     "csrfMissing": "CSRF-Token fehlt",
     "csrfInvalid": "Ungültiger CSRF-Token",
     "demoModeRestricted": "Diese Aktion ist im Demo-Modus nicht verfügbar.",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "Dienst nicht bereit",
     "oauthProviderNotInitialized": "OAuth-Anbieter nicht initialisiert",
     "invalidCurrencyCode": "Ungültiger Währungscode: {{ code }}"

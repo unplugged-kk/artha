@@ -1,7 +1,8 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { McpServer } from "@modelcontextprotocol/server";
 import { AccountsService } from "../../accounts/accounts.service";
 import { TransactionAnalyticsService } from "../../transactions/transaction-analytics.service";
+import { OrdinaryCashSummaryService } from "../../transactions/ordinary-cash-summary.service";
 import { resolveUserContext, hasScope } from "../mcp-context";
 import { formatDateYMD, todayYMD } from "../../common/date-utils";
 
@@ -10,6 +11,8 @@ export class McpFinancialSummaryResource {
   constructor(
     private readonly accountsService: AccountsService,
     private readonly analyticsService: TransactionAnalyticsService,
+    @Optional()
+    private readonly ordinaryCashSummaryService?: OrdinaryCashSummaryService,
   ) {}
 
   register(server: McpServer) {
@@ -53,25 +56,35 @@ export class McpFinancialSummaryResource {
           );
           const endDate = todayYMD();
 
-          const [accountSummary, monthSummary] = await Promise.all([
-            this.accountsService.getSummary(user.userId),
-            // Exclude investment-linked cash transactions so the MCP
-            // financial snapshot's income/expense totals reflect real
-            // spending -- not BUY/SELL/DIVIDEND cash movements that
-            // live in the linked cash account.
-            this.analyticsService.getSummary(
-              user.userId,
-              undefined,
-              startOfMonth,
-              endDate,
-              undefined,
-              undefined,
-              undefined,
-              undefined,
-              undefined,
-              true,
-            ),
-          ]);
+          const [accountSummary, ordinaryMonth, registerMonth] =
+            await Promise.all([
+              this.accountsService.getSummary(user.userId),
+              // Ordinary semantics: investment-linked cash, transfers and VOID
+              // rows are not spending or income. The register summary below is
+              // the fallback for a module graph without the ordinary service.
+              this.ordinaryCashSummaryService
+                ? this.ordinaryCashSummaryService.getOrdinarySummary(
+                    user.userId,
+                    { startDate: startOfMonth, endDate },
+                  )
+                : Promise.resolve(null),
+              this.ordinaryCashSummaryService
+                ? Promise.resolve(null)
+                : this.analyticsService.getSummary(
+                    user.userId,
+                    undefined,
+                    startOfMonth,
+                    endDate,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    true,
+                    true,
+                  ),
+            ]);
+          const monthSummary = ordinaryMonth ?? registerMonth;
 
           return {
             contents: [
@@ -84,6 +97,18 @@ export class McpFinancialSummaryResource {
                     currentMonth: {
                       period: { startDate: startOfMonth, endDate },
                       ...monthSummary,
+                      // Legacy keys carry the same ordinary numbers so a client
+                      // written against the old envelope keeps reading values
+                      // (it now gets ordinary semantics, which is the fix).
+                      ...(ordinaryMonth
+                        ? {
+                            totalIncome: ordinaryMonth.ordinaryIncome,
+                            totalExpenses: ordinaryMonth.ordinaryExpenses,
+                            netCashFlow: ordinaryMonth.netOrdinaryCashFlow,
+                            transactionCount:
+                              ordinaryMonth.ordinaryTransactionCount,
+                          }
+                        : {}),
                     },
                   },
                   null,

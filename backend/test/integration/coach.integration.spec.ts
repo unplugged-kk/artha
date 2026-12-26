@@ -10,7 +10,10 @@ import {
   cleanTables,
   createTestUserDirect,
 } from "../helpers/integration-setup";
-import { createTestAccount } from "../helpers/test-factories";
+import {
+  createTestAccount,
+  createTestCategory,
+} from "../helpers/test-factories";
 
 // T12: real transactions through the real summary query, with a scripted AI.
 describe("Weekly coach (integration)", () => {
@@ -68,11 +71,20 @@ describe("Weekly coach (integration)", () => {
     const account = await createTestAccount(dataSource, userId, {
       currencyCode: currency,
     } as any);
+    // Ordinary income is only what an income category says it is; an
+    // uncategorized credit is unclassified by contract, so the salary leg has
+    // to carry `Category.isIncome = true` for the coach to count it.
+    const salary = await createTestCategory(dataSource, userId, {
+      name: "Salary",
+      type: "income",
+      isIncome: true,
+    });
     const add = (date: string, amount: number) =>
       dataSource.manager.save(
         dataSource.manager.create(Transaction, {
           userId,
           accountId: account.id,
+          categoryId: amount > 0 ? salary.id : null,
           transactionDate: date,
           amount,
           currencyCode: currency,
@@ -109,6 +121,24 @@ describe("Weekly coach (integration)", () => {
     const r = await run(user.id, () => service.weeklyMetrics(user.id, AS_OF));
     expect(r.excludedCurrencies).toEqual(["USD"]);
     expect(value(r, "income")).toBe(1000);
+  });
+
+  it("does not count an uncategorized credit as income (unclassified by contract)", async () => {
+    const user = await createTestUserDirect(dataSource);
+    const account = await createTestAccount(dataSource, user.id, {
+      currencyCode: "INR",
+    } as any);
+    await dataSource.manager.save(
+      dataSource.manager.create(Transaction, {
+        userId: user.id,
+        accountId: account.id,
+        transactionDate: "2026-06-18",
+        amount: 1000,
+        currencyCode: "INR",
+      } as any),
+    );
+    const r = await run(user.id, () => service.weeklyMetrics(user.id, AS_OF));
+    expect(value(r, "income")).toBe(0);
   });
 
   it("a user with no activity has an unknown savings rate, not zero", async () => {

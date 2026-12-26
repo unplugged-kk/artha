@@ -1,0 +1,155 @@
+# Disposable application stack for hardening-closure verification.
+# Strictly isolated from artha-final-synthetic and artha-recovery-target:
+#   - unique compose project: artha-hardening-disposable
+#   - unique loopback-only ports: 15432 (PG), 13000 (API), 13001 (UI)
+#   - unique ownership labels on every container, network and volume
+#   - synthetic data only; RLS_MODE=enforce with non-superuser artha_app role
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: artha-hardening-disposable-postgres-1
+    labels:
+      artha.stack.kind: hardening-disposable
+      artha.stack.project: artha-hardening-disposable
+      artha.stack.data: synthetic-only
+      artha.stack.owner: release-artha-private-v1
+    environment:
+      POSTGRES_DB: artha_hardening_disp
+      POSTGRES_USER: artha_hardening_owner
+      POSTGRES_PASSWORD: artha-hardening-synth-owner-pw-2026
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=en_US.UTF-8"
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - hardening_disp_pg:/var/lib/postgresql/data
+    networks:
+      - hardening-disp-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U artha_hardening_owner -d artha_hardening_disp"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      target: production
+    image: artha-hardening-disposable-backend:closure
+    container_name: artha-hardening-disposable-backend-1
+    labels:
+      artha.stack.kind: hardening-disposable
+      artha.stack.project: artha-hardening-disposable
+      artha.stack.data: synthetic-only
+      artha.stack.owner: release-artha-private-v1
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_NAME: artha_hardening_disp
+      DATABASE_USER: artha_hardening_owner
+      DATABASE_PASSWORD: artha-hardening-synth-owner-pw-2026
+      RLS_MODE: enforce
+      DATABASE_APP_USER: artha_app
+      DATABASE_APP_PASSWORD: artha-hardening-synth-app-pw-2026
+      DISABLE_HTTPS_HEADERS: "true"
+      JWT_SECRET: hardening-disposable-synth-jwt-secret-minimum-32-chars
+      JWT_EXPIRATION: 15m
+      PUBLIC_APP_URL: http://127.0.0.1:13001
+      CORS_ORIGIN: http://127.0.0.1:13001
+      LOCAL_AUTH_ENABLED: "true"
+      REGISTRATION_ENABLED: "true"
+      FORCE_2FA: "false"
+      DEMO_MODE: "false"
+      ENCRYPTION_KEY: hardening-disposable-synth-enc-key-minimum-32-chars
+      RATE_LIMIT_MAX: "100000"
+    ports:
+      - "127.0.0.1:13000:3000"
+    volumes:
+      - hardening_disp_data:/data
+    networks:
+      - hardening-disp-net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health/live').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      target: production
+      args:
+        NEXT_SKIP_TYPECHECK: "1"
+    image: artha-hardening-disposable-frontend:closure
+    container_name: artha-hardening-disposable-frontend-1
+    labels:
+      artha.stack.kind: hardening-disposable
+      artha.stack.project: artha-hardening-disposable
+      artha.stack.data: synthetic-only
+      artha.stack.owner: release-artha-private-v1
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      INTERNAL_API_URL: http://backend:3000
+      PUBLIC_APP_URL: http://127.0.0.1:13001
+      DISABLE_HTTPS_HEADERS: "true"
+    ports:
+      - "127.0.0.1:13001:3000"
+    networks:
+      - hardening-disp-net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health/live').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+networks:
+  hardening-disp-net:
+    name: artha-hardening-disposable_net
+    driver: bridge
+    labels:
+      artha.stack.kind: hardening-disposable
+      artha.stack.project: artha-hardening-disposable
+      artha.stack.data: synthetic-only
+      artha.stack.owner: release-artha-private-v1
+
+volumes:
+  hardening_disp_pg:
+    name: artha-hardening-disposable_pgdata
+    labels:
+      artha.stack.kind: hardening-disposable
+      artha.stack.project: artha-hardening-disposable
+      artha.stack.data: synthetic-only
+      artha.stack.owner: release-artha-private-v1
+  hardening_disp_data:
+    name: artha-hardening-disposable_appdata
+    labels:
+      artha.stack.kind: hardening-disposable
+      artha.stack.project: artha-hardening-disposable
+      artha.stack.data: synthetic-only
+      artha.stack.owner: release-artha-private-v1

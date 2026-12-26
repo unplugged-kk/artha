@@ -7,7 +7,7 @@ import { ScheduledTransaction } from '@/types/scheduled-transaction';
 
 vi.mock('@/lib/transactions', () => ({
   transactionsApi: {
-    getSummary: vi.fn(),
+    getOrdinaryPayeeSummary: vi.fn(),
     getGroupedTotals: vi.fn(),
     getRecurringCharges: vi.fn(),
   },
@@ -82,18 +82,14 @@ async function renderWidget(props: Partial<Parameters<typeof PayeeInfoWidget>[0]
   return result!;
 }
 
+const fx = { currency: 'CAD', fxComplete: true, missingCurrencies: [], missingRatePairs: [] };
+
 describe('PayeeInfoWidget', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockedTransactions.getSummary.mockResolvedValue({
-      totalIncome: 50,
-      totalExpenses: 1200.5,
-      netCashFlow: -1150.5,
-      transactionCount: 12,
-      lastTransactionDate: '2026-06-28',
-      byCurrency: {
-        CAD: { totalIncome: 50, totalExpenses: 1200.5, netCashFlow: -1150.5, transactionCount: 12 },
-      },
+    mockedTransactions.getOrdinaryPayeeSummary.mockResolvedValue({
+      ...fx, totalOutflows: 1200.5, totalCredits: 50,
+      payees: [{ payeeId: 'p-1', transactionCount: 12, lastTransactionDate: '2026-06-28', byCurrency: {} }],
     });
     mockedTransactions.getGroupedTotals.mockResolvedValue([
       { id: 'c-2', name: 'Electricity', currencyCode: 'CAD', total: -900, count: 9 },
@@ -127,7 +123,7 @@ describe('PayeeInfoWidget', () => {
     expect(screen.getByText('12')).toBeInTheDocument(); // count
     // average = (50 + 1200.5) / 12
     expect(screen.getByText('CAD 104.21')).toBeInTheDocument();
-    expect(mockedTransactions.getSummary).toHaveBeenCalledWith(
+    expect(mockedTransactions.getOrdinaryPayeeSummary).toHaveBeenCalledWith(
       expect.objectContaining({ payeeIds: ['p-1'] }),
     );
   });
@@ -137,7 +133,7 @@ describe('PayeeInfoWidget', () => {
       filterParams: { startDate: '2026-01-01', endDate: '2026-06-30', accountIds: ['a-1'] },
     });
 
-    expect(mockedTransactions.getSummary).toHaveBeenCalledWith({
+    expect(mockedTransactions.getOrdinaryPayeeSummary).toHaveBeenCalledWith({
       startDate: '2026-01-01',
       endDate: '2026-06-30',
       accountIds: ['a-1'],
@@ -157,7 +153,7 @@ describe('PayeeInfoWidget', () => {
 
   it('refetches the summary when refreshKey changes', async () => {
     const { rerender } = await renderWidget({ refreshKey: 0 });
-    expect(mockedTransactions.getSummary).toHaveBeenCalledTimes(1);
+    expect(mockedTransactions.getOrdinaryPayeeSummary).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       rerender(
@@ -172,7 +168,7 @@ describe('PayeeInfoWidget', () => {
       );
     });
 
-    expect(mockedTransactions.getSummary).toHaveBeenCalledTimes(2);
+    expect(mockedTransactions.getOrdinaryPayeeSummary).toHaveBeenCalledTimes(2);
   });
 
   it('renders the top categories with full labels and fires the filter callback', async () => {
@@ -242,14 +238,7 @@ describe('PayeeInfoWidget', () => {
   });
 
   it('shows the empty state when the period has no transactions', async () => {
-    mockedTransactions.getSummary.mockResolvedValue({
-      totalIncome: 0,
-      totalExpenses: 0,
-      netCashFlow: 0,
-      transactionCount: 0,
-      lastTransactionDate: null,
-      byCurrency: {},
-    });
+    mockedTransactions.getOrdinaryPayeeSummary.mockResolvedValue({ ...fx, totalOutflows: 0, totalCredits: 0, payees: [] });
     mockedTransactions.getGroupedTotals.mockResolvedValue([]);
     mockedTransactions.getRecurringCharges.mockResolvedValue([]);
     mockedPayees.getAliases.mockResolvedValue([]);

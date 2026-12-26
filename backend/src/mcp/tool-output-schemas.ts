@@ -62,10 +62,14 @@ export const listAccountsOutput = toolOutput({
 // ---------------------------------------------------------------------------
 
 export const comparePeriodsOutput = toolOutput({
-  period1: looseObject({ start: str, end: str, total: num }),
-  period2: looseObject({ start: str, end: str, total: num }),
-  totalChange: num,
-  totalChangePercent: num,
+  currency: str.optional(),
+  fxComplete: bool.optional(),
+  missingCurrencies: z.array(str).optional(),
+  missingRatePairs: z.array(str).optional(),
+  period1: looseObject({ start: str, end: str, total: numNull }),
+  period2: looseObject({ start: str, end: str, total: numNull }),
+  totalChange: numNull,
+  totalChangePercent: numNull,
   comparison: rows(),
 });
 
@@ -110,10 +114,15 @@ const manageToolOutput = (entityFields: z.ZodRawShape) =>
  * requested. Tolerant so every branch validates.
  */
 export const listTransactionsOutput = toolOutput({
-  totalIncome: num.optional(),
-  totalExpenses: num.optional(),
-  netCashFlow: num.optional(),
+  totalIncome: numNull.optional(),
+  totalExpenses: numNull.optional(),
+  netCashFlow: numNull.optional(),
+  unclassifiedCredits: numNull.optional(),
   transactionCount: num.optional(),
+  currency: str.optional(),
+  fxComplete: bool.optional(),
+  missingCurrencies: z.array(str).optional(),
+  missingRatePairs: z.array(str).optional(),
   byCurrency: z.record(z.string(), looseObject({})).optional(),
   groupedBy: strNull.optional(),
   breakdown: z.unknown().optional(),
@@ -190,8 +199,12 @@ export const generateReportOutput = toolOutput({
   // fields travel without eight shapes being spelled out here.
   data: z.array(z.unknown()).optional(),
   totals: z.unknown().optional(),
-  totalSpending: num.optional(),
-  totalIncome: num.optional(),
+  totalSpending: numNull.optional(),
+  totalIncome: numNull.optional(),
+  totalCredits: numNull.optional(),
+  fxComplete: bool.optional(),
+  missingCurrencies: z.array(str).optional(),
+  missingRatePairs: z.array(str).optional(),
   items: rows().optional(),
   currency: str.optional(),
   statistics: looseObject({ mean: num, stdDev: num }).optional(),

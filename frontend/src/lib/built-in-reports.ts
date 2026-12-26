@@ -18,65 +18,49 @@ import {
 } from '@/types/built-in-reports';
 import { MonthlyComparisonResponse } from '@/types/monthly-comparison';
 
+import { IncompleteReportFx } from './report-fx';
+
+async function readOrdinaryReport<T>(path: string, params: ReportQueryParams | { month: string }): Promise<T> {
+  const { data } = await apiClient.get<T & { fxComplete?: boolean; missingRatePairs?: string[] }>(`/built-in-reports/${path}`, { params });
+  if (data.fxComplete === false) throw new IncompleteReportFx(data.missingRatePairs ?? []);
+  return data;
+}
+
 export const builtInReportsApi = {
   getSpendingByCategory: async (
     params: ReportQueryParams,
   ): Promise<SpendingByCategoryResponse> => {
-    const response = await apiClient.get<SpendingByCategoryResponse>(
-      '/built-in-reports/spending-by-category',
-      { params },
-    );
-    return response.data;
+    return readOrdinaryReport('spending-by-category', params);
   },
 
   getSpendingByPayee: async (
     params: ReportQueryParams,
   ): Promise<SpendingByPayeeResponse> => {
-    const response = await apiClient.get<SpendingByPayeeResponse>(
-      '/built-in-reports/spending-by-payee',
-      { params },
-    );
-    return response.data;
+    return readOrdinaryReport('spending-by-payee', params);
   },
 
   getIncomeBySource: async (
     params: ReportQueryParams,
   ): Promise<IncomeBySourceResponse> => {
-    const response = await apiClient.get<IncomeBySourceResponse>(
-      '/built-in-reports/income-by-source',
-      { params },
-    );
-    return response.data;
+    return readOrdinaryReport('income-by-source', params);
   },
 
   getMonthlySpendingTrend: async (
     params: ReportQueryParams,
   ): Promise<MonthlySpendingTrendResponse> => {
-    const response = await apiClient.get<MonthlySpendingTrendResponse>(
-      '/built-in-reports/monthly-spending-trend',
-      { params },
-    );
-    return response.data;
+    return readOrdinaryReport('monthly-spending-trend', params);
   },
 
   getIncomeVsExpenses: async (
     params: ReportQueryParams,
   ): Promise<IncomeVsExpensesResponse> => {
-    const response = await apiClient.get<IncomeVsExpensesResponse>(
-      '/built-in-reports/income-vs-expenses',
-      { params },
-    );
-    return response.data;
+    return readOrdinaryReport('income-vs-expenses', params);
   },
 
   getCashFlow: async (
     params: ReportQueryParams,
   ): Promise<IncomeVsExpensesResponse> => {
-    const response = await apiClient.get<IncomeVsExpensesResponse>(
-      '/built-in-reports/cash-flow',
-      { params },
-    );
-    return response.data;
+    return readOrdinaryReport('cash-flow', params);
   },
 
   getYearOverYear: async (
@@ -162,11 +146,7 @@ export const builtInReportsApi = {
   getMonthlyComparison: async (
     month: string,
   ): Promise<MonthlyComparisonResponse> => {
-    const response = await apiClient.get<MonthlyComparisonResponse>(
-      '/built-in-reports/monthly-comparison',
-      { params: { month } },
-    );
-    return response.data;
+    return readOrdinaryReport('monthly-comparison', { month });
   },
 
   getMonthlyCategoryBreakdown: async (

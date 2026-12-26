@@ -245,6 +245,7 @@
     "csrfMissing": "CSRF टोकन अनुपस्थित है",
     "csrfInvalid": "अमान्य CSRF टोकन",
     "demoModeRestricted": "यह क्रिया डेमो मोड में उपलब्ध नहीं है।",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "सेवा तैयार नहीं है",
     "oauthProviderNotInitialized": "OAuth प्रदाता प्रारंभ नहीं किया गया",
     "invalidCurrencyCode": "अमान्य मुद्रा कोड: {{ code }}"

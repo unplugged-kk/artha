@@ -130,6 +130,45 @@ async function seed() {
   const relog = await alice.s.login(alice.email, alice.password);
   check(relog.status === 200 || relog.status === 201, "alice logs back in", `HTTP ${relog.status}`);
 
+  // The ordinary surface, on the same rows: one uncategorized debit and one
+  // uncategorized credit, so the credit must stay unclassified (never inferred
+  // as income) and the debit must be ordinary spending.
+  const ordinary = await alice.s.req(
+    "GET",
+    `/transactions/ordinary-summary?startDate=2026-11-01&endDate=2026-11-30`,
+  );
+  const inr = ordinary.json?.byCurrency?.INR;
+  check(
+    ordinary.status === 200 && inr !== undefined,
+    "alice reads the ordinary summary with a native INR bucket",
+    `HTTP ${ordinary.status}`,
+  );
+  check(
+    Number(inr?.ordinaryExpenses) === 333.34,
+    "ordinary expenses net exactly 333.33 + 0.01 = 333.34",
+    `got ${inr?.ordinaryExpenses}`,
+  );
+  check(
+    Number(inr?.unclassifiedCredits) === 0.25,
+    "an uncategorized credit stays unclassified, not income",
+    `got ${inr?.unclassifiedCredits}`,
+  );
+  check(
+    Number(inr?.ordinaryIncome) === 0,
+    "ordinary income is zero without an income category",
+    `got ${inr?.ordinaryIncome}`,
+  );
+  check(
+    Number(inr?.grossMovement) === 333.59,
+    "gross movement is 333.33 + 0.01 + 0.25 = 333.59 (the average numerator)",
+    `got ${inr?.grossMovement}`,
+  );
+  check(
+    Number(inr?.ordinaryTransactionCount) === 3,
+    "ordinary count is 3 rows",
+    `got ${inr?.ordinaryTransactionCount}`,
+  );
+
   writeFileSync(
     STATE,
     JSON.stringify(
@@ -192,6 +231,33 @@ async function verify() {
     String(Number(again.json?.currentBalance)) === "666.91",
     "alice's balance unchanged after bob's attempts",
     `got ${again.json?.currentBalance}`,
+  );
+
+  // Cross-tenant on the ordinary surface: bob's own summary must be empty of
+  // alice's rows, whatever their currency buckets look like.
+  const bOrd = await bob.req(
+    "GET",
+    `/transactions/ordinary-summary?startDate=2026-11-01&endDate=2026-11-30`,
+  );
+  check(
+    bOrd.status === 200 && Object.keys(bOrd.json?.byCurrency ?? {}).length === 0,
+    "bob's ordinary summary holds none of alice's rows",
+    `HTTP ${bOrd.status}, buckets ${Object.keys(bOrd.json?.byCurrency ?? {}).join(",") || "none"}`,
+  );
+  const bPayee = await bob.req("GET", "/transactions/ordinary-payee-summary");
+  check(
+    bPayee.status === 400,
+    "bob cannot read a payee summary without naming his own payee",
+    `HTTP ${bPayee.status}`,
+  );
+  const aOrd = await alice.req(
+    "GET",
+    `/transactions/ordinary-summary?startDate=2026-11-01&endDate=2026-11-30`,
+  );
+  check(
+    Number(aOrd.json?.byCurrency?.INR?.ordinaryExpenses) === 333.34,
+    "alice's ordinary expenses are unchanged after bob's requests",
+    `got ${aOrd.json?.byCurrency?.INR?.ordinaryExpenses}`,
   );
 
   const anon = await fetch(`${API}/accounts`);

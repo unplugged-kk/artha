@@ -4,7 +4,7 @@ import {
   ValidationPipe,
   NotFoundException,
 } from "@nestjs/common";
-import * as request from "supertest";
+import request from "supertest";
 import cookieParser from "cookie-parser";
 import { TransactionsController } from "@/transactions/transactions.controller";
 import { TransactionsService } from "@/transactions/transactions.service";
@@ -12,6 +12,10 @@ import { ThrottlerGuard } from "@nestjs/throttler";
 import { AuthGuard } from "@nestjs/passport";
 import { CsrfGuard } from "@/common/guards/csrf.guard";
 import { Reflector } from "@nestjs/core";
+import { DelegationService } from "@/delegation/delegation.service";
+import { JointAccountsService } from "@/delegation/joint-accounts.service";
+import { CrossOwnerAccessService } from "@/delegation/cross-owner-access.service";
+import { JointRegisterService } from "@/transactions/joint-register.service";
 
 // -- Mock data ----------------------------------------------------------------
 
@@ -87,6 +91,27 @@ const mockTransactionsService = {
   updateStatus: jest.fn(),
 };
 
+const mockDelegationService = {
+  readableAccountIds: jest.fn(),
+};
+
+const mockJointAccountsService = {
+  jointAccountIdSetFor: jest.fn(() => new Set<string>()),
+  jointAccessFor: jest.fn(),
+};
+
+const mockCrossOwnerAccess = {
+  isAccountOwnedBy: jest.fn(() => true),
+};
+
+const mockJointRegisterService = {
+  ownsRow: jest.fn(() => true),
+  create: jest.fn(),
+  update: jest.fn(),
+  remove: jest.fn(),
+  markCleared: jest.fn(),
+};
+
 // -- Test suite ---------------------------------------------------------------
 
 describe("TransactionsController (e2e)", () => {
@@ -97,6 +122,14 @@ describe("TransactionsController (e2e)", () => {
       controllers: [TransactionsController],
       providers: [
         { provide: TransactionsService, useValue: mockTransactionsService },
+        // Collaborators the controller now injects. They answer as "the caller
+        // owns every account and row", so these tests keep exercising the
+        // controller -> TransactionsService contract; joint/delegated routing
+        // has its own suites.
+        { provide: DelegationService, useValue: mockDelegationService },
+        { provide: JointAccountsService, useValue: mockJointAccountsService },
+        { provide: CrossOwnerAccessService, useValue: mockCrossOwnerAccess },
+        { provide: JointRegisterService, useValue: mockJointRegisterService },
         Reflector,
       ],
     })
@@ -265,6 +298,16 @@ describe("TransactionsController (e2e)", () => {
         false, // includeInvestmentBrokerage
         undefined, // search
         undefined, // targetTransactionId
+        undefined, // amountFrom
+        undefined, // amountTo
+        undefined, // tagIds
+        undefined, // statuses
+        undefined, // sortBy
+        undefined, // sortDirection
+        undefined, // tagKeyFilter
+        undefined, // originalCurrencyCodes
+        undefined, // hasAttachments
+        [], // jointAccountIds (nothing shared)
       );
     });
 
@@ -303,7 +346,17 @@ describe("TransactionsController (e2e)", () => {
         10, // limit parsed to int
         false,
         "grocery",
-        undefined,
+        undefined, // targetTransactionId
+        undefined, // amountFrom
+        undefined, // amountTo
+        undefined, // tagIds
+        undefined, // statuses
+        undefined, // sortBy
+        undefined, // sortDirection
+        undefined, // tagKeyFilter
+        undefined, // originalCurrencyCodes
+        undefined, // hasAttachments
+        [], // jointAccountIds (nothing shared)
       );
     });
 
@@ -327,15 +380,25 @@ describe("TransactionsController (e2e)", () => {
       expect(mockTransactionsService.findAll).toHaveBeenCalledWith(
         mockUserId,
         [mockAccountId], // singular accountId wrapped in array
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        false,
-        undefined,
-        undefined,
+        undefined, // startDate
+        undefined, // endDate
+        undefined, // categoryIds
+        undefined, // payeeIds
+        undefined, // page
+        undefined, // limit
+        false, // includeInvestmentBrokerage
+        undefined, // search
+        undefined, // targetTransactionId
+        undefined, // amountFrom
+        undefined, // amountTo
+        undefined, // tagIds
+        undefined, // statuses
+        undefined, // sortBy
+        undefined, // sortDirection
+        undefined, // tagKeyFilter
+        undefined, // originalCurrencyCodes
+        undefined, // hasAttachments
+        [], // jointAccountIds (nothing shared)
       );
     });
 
@@ -366,8 +429,18 @@ describe("TransactionsController (e2e)", () => {
         undefined,
         undefined,
         true, // includeInvestmentBrokerage
-        undefined,
-        undefined,
+        undefined, // search
+        undefined, // targetTransactionId
+        undefined, // amountFrom
+        undefined, // amountTo
+        undefined, // tagIds
+        undefined, // statuses
+        undefined, // sortBy
+        undefined, // sortDirection
+        undefined, // tagKeyFilter
+        undefined, // originalCurrencyCodes
+        undefined, // hasAttachments
+        [], // jointAccountIds (nothing shared)
       );
     });
   });
@@ -387,6 +460,7 @@ describe("TransactionsController (e2e)", () => {
       expect(mockTransactionsService.findOne).toHaveBeenCalledWith(
         mockUserId,
         mockTransactionId,
+        [], // jointAccountIds (nothing shared)
       );
     });
 

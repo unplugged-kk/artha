@@ -7,16 +7,17 @@ import { useDateFormat } from '@/hooks/useDateFormat';
 import { useNumberFormat } from '@/hooks/useNumberFormat';
 import { countElapsedPeriods } from '@/lib/chart-buckets';
 import { sumMoney } from '@/lib/format';
-import { netEntityTotal } from '@/components/transactions/widget-shared';
 import type { DisplayCurrencyStrategy } from '@/components/transactions/widget-shared';
 import type { MonthlyTotal } from '@/types/transaction';
 import type { CategoryDetail } from '@/types/category';
 
 /** Income/expense totals reduced to the display currency. */
 export interface CategoryPeriodTotals {
-  income: number;
-  expenses: number;
-  net: number;
+  headline: number | null;
+  currency: string;
+  grossMovement: number | null;
+  ordinaryTransactionCount: number;
+  missingRatePairs: string[];
 }
 
 interface CategorySummaryCardsProps {
@@ -52,6 +53,7 @@ export function CategorySummaryCards({
   onTransactionsClick,
 }: CategorySummaryCardsProps) {
   const t = useTranslations('categoryDetail');
+  const tBills = useTranslations('bills');
   const { formatCurrency, formatSignedPercent, formatNumber } = useNumberFormat();
   const { formatDate } = useDateFormat();
 
@@ -59,15 +61,13 @@ export function CategorySummaryCards({
   const displayCurrency = currencyStrategy.displayCurrency;
   const isIncome = category.isIncome;
 
-  const headlineOf = (totals: CategoryPeriodTotals | null) =>
-    totals === null ? null : netEntityTotal(totals, isIncome);
-
-  const thisYear = headlineOf(thisYearTotals);
-  const lastYear = headlineOf(lastYearTotals);
+  const thisYear = thisYearTotals?.headline ?? null;
+  const lastYear = lastYearTotals?.headline ?? null;
+  const missingRatePairs = [...new Set([lifetimeTotals, thisYearTotals, lastYearTotals].flatMap((summary) => summary?.missingRatePairs ?? []))];
 
   // Year-over-year, same window: Jan 1 to today vs Jan 1 to today last year.
   const yoyNote = (() => {
-    if (thisYear === null || lastYear === null) return undefined;
+    if (thisYear === null || lastYear === null || thisYearTotals?.currency !== lastYearTotals?.currency) return undefined;
     if (lastYear === 0) {
       return thisYear === 0 ? undefined : t('summary.vsLastYearNew');
     }
@@ -86,8 +86,8 @@ export function CategorySummaryCards({
   }, [monthlyTotals]);
 
   const averageTransaction =
-    lifetimeTotals !== null && stats.transactionCount > 0
-      ? (lifetimeTotals.income + lifetimeTotals.expenses) / stats.transactionCount
+    lifetimeTotals?.grossMovement != null && lifetimeTotals.ordinaryTransactionCount > 0
+      ? lifetimeTotals.grossMovement / lifetimeTotals.ordinaryTransactionCount
       : null;
 
   const firstYear = stats.firstTransactionDate?.slice(0, 4) ?? null;
@@ -99,7 +99,7 @@ export function CategorySummaryCards({
   const cards: SummaryCardItem[] = [
     {
       label: isIncome ? t('summary.receivedThisYear') : t('summary.spentThisYear'),
-      value: thisYear !== null ? formatCurrency(thisYear, displayCurrency) : '—',
+      value: thisYear !== null ? formatCurrency(thisYear, thisYearTotals?.currency) : '—',
       valueClass: isIncome
         ? 'text-green-600 dark:text-green-400'
         : 'text-red-600 dark:text-red-400',
@@ -115,7 +115,7 @@ export function CategorySummaryCards({
       label: t('summary.averageTransaction'),
       value:
         averageTransaction !== null
-          ? formatCurrency(averageTransaction, displayCurrency)
+          ? formatCurrency(averageTransaction, lifetimeTotals?.currency)
           : '—',
       note: convertedNote,
     },
@@ -132,9 +132,11 @@ export function CategorySummaryCards({
   ];
 
   return (
-    <SummaryCardGrid
-      cards={cards}
-      className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"
-    />
+    <>
+      {missingRatePairs.length > 0 && (
+        <p className="text-sm text-gray-600 dark:text-gray-400">{tBills('page.summaryNetMissingRates', { currencies: missingRatePairs.join(', ') })}</p>
+      )}
+      <SummaryCardGrid cards={cards} className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4" />
+    </>
   );
 }

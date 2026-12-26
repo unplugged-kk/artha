@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act, fireEvent, waitFor, within } from '@/test/render';
 import CategoryDetailPage from './page';
 import type { Category, CategoryDetail } from '@/types/category';
-import type { TransactionSummary } from '@/types/transaction';
+import type { OrdinarySummary } from '@/lib/transactions';
 
 const mockPush = vi.fn();
 /**
@@ -89,7 +89,7 @@ const mockGetGroupedTotals = vi.fn();
 const mockGetAllTransactions = vi.fn();
 vi.mock('@/lib/transactions', () => ({
   transactionsApi: {
-    getSummary: (...args: unknown[]) => mockGetSummary(...args),
+    getOrdinarySummary: (...args: unknown[]) => mockGetSummary(...args),
     getMonthlyTotals: (...args: unknown[]) => mockGetMonthlyTotals(...args),
     getGroupedTotals: (...args: unknown[]) => mockGetGroupedTotals(...args),
     getAll: (...args: unknown[]) => mockGetAllTransactions(...args),
@@ -186,17 +186,13 @@ function detailFixture(overrides: Partial<CategoryDetail> = {}): CategoryDetail 
   };
 }
 
-function summaryFixture(overrides: Partial<TransactionSummary> = {}): TransactionSummary {
+function summaryFixture(overrides: Partial<OrdinarySummary> = {}): OrdinarySummary {
   return {
-    totalIncome: 0,
-    totalExpenses: 1234.56,
-    netCashFlow: -1234.56,
-    transactionCount: 42,
-    byCurrency: {
-      CAD: { totalIncome: 0, totalExpenses: 1234.56, netCashFlow: -1234.56, transactionCount: 42 },
-    },
-    ...overrides,
-  } as TransactionSummary;
+    currency: 'CAD', fxComplete: true, missingCurrencies: [], missingRatePairs: [],
+    ordinaryIncome: 0, ordinaryExpenses: 1234.56, netOrdinaryCashFlow: -1234.56,
+    ordinaryTransactionCount: 42, grossMovement: 1234.56, unclassifiedCredits: 0,
+    byCurrency: {}, ...overrides,
+  };
 }
 
 async function renderPage() {
