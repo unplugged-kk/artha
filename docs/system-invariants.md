@@ -3511,27 +3511,24 @@ Status              enforced
 ### INV-RELEASE-001 -- one revision
 
 ```text
-Statement           The tested commit, the published image's revision, the pushed
-                    release commit and the release tag identify one source
-                    revision, or a later full gate verifies the final revision.
+Statement           The tested commit, the published image's revision and the
+                    release tag identify one source revision.
 Source of truth     the git commit SHA
-Enforcement         Partial. The image half is right: prepare-release resolves
-                    the SHA once in a job that creates no commit and threads it
-                    into the build arg and the OCI revision annotation, and
-                    cosign, the SBOM attestation and the Trivy gate all target
-                    the digest. The git half is not: the release job pushes a
-                    "[skip ci]" version-bump commit to protected main with an
-                    admin PAT, nothing re-runs the gate on it, and gh release
-                    create with no --target tags the branch tip.
-Concurrency scope   global -- one release at a time, not currently enforced
-Retry semantics     A re-run after a partial release may bump the version twice;
-                    nothing detects an already-published version.
-Crash semantics     A failure between the image push and the version-bump commit
-                    leaves a published image no tag refers to.
-Failure response    Refuse to tag rather than tag an unverified revision.
-Required tests      A workflow self-test asserting the bump commit's parent is the
-                    tested SHA and its diff touches only version manifests.
-Status              partial
+Enforcement         prepare-release uses the gated workflow SHA. The image
+                    checkout, OCI revision annotation and create-only tag
+                    reference it explicitly. The release job verifies the tag
+                    exists; it does not commit to the source branch.
+Concurrency scope   workflow concurrency per ref; the Git refs API rejects
+                    concurrent tag creation for the same version.
+Retry semantics     Each image job attempt refuses an existing tag before
+                    pushing. If tag creation succeeded but the release failed,
+                    verify tag and digests before publishing only the release.
+Crash semantics     A failure after image push can leave images without a GitHub
+                    release; the GitHub release is not the image push gate.
+Failure response    Refuse to publish rather than tag an unverified revision.
+Required tests      scripts/release-provenance.test.mjs checks source binding
+                    and runs the publish step against a stubbed GitHub CLI.
+Status              enforced by the publishing workflow
 ```
 
 `docs/release-integrity.md` has the full rules and gap register, including

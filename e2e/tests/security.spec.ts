@@ -43,7 +43,7 @@ test.describe('Two-factor authentication', () => {
     await enable2FA(api, user.password);
 
     await logout(page);
-    await page.waitForURL(/\/login/);
+    await expect(page).toHaveURL(/\/login/);
     await page.getByLabel('Email address').fill(user.email);
     await page.getByLabel('Password', { exact: true }).fill(user.password);
     await page.getByRole('button', { name: 'Sign in' }).click();

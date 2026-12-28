@@ -9,6 +9,15 @@ import { minimalXlsx } from "../helpers/xlsx-fixture";
  * Nov 1 Card fuel 40, Nov 2 Bank -> Card payment 40, Nov 3 Bank groceries 100.
  * Bank must close at 760, the card at 0, and the payment add no expense.
  */
+test("workbook fixture escapes XML text and sheet-name attributes", () => {
+  const workbook = minimalXlsx("Synthetic & <ledger>", [
+    ["A&B <tag>"],
+  ]).toString("utf8");
+
+  expect(workbook).toContain('name="Synthetic &amp; &lt;ledger&gt;"');
+  expect(workbook).toContain("A&amp;B &lt;tag&gt;");
+});
+
 function trackerWorkbook(id: string): Buffer {
   return minimalXlsx("Transactions", [
     ["Synthetic tracker"],

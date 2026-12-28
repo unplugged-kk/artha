@@ -12,9 +12,7 @@ on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
     branches: [main]
-  # Also trigger on direct pushes to main so the required status check is
-  # satisfied for commits the CI release job pushes (e.g. the version-bump).
-  # The job auto-passes for push events -- there is no PR body to inspect.
+  # This job also reports status on main pushes, where there is no PR body.
   push:
     branches: [main]
 
@@ -51,8 +49,7 @@ jobs:
         run: |
           set -uo pipefail
 
-          # Direct pushes to main (e.g. the CI version-bump commit) are not
-          # pull requests, so there is no checklist to verify. Auto-pass.
+          # Push events have no PR checklist to verify.
           if [ "${EVENT_NAME:-}" = "push" ]; then
             echo "Direct push to main; no PR checklist to verify."
             exit 0

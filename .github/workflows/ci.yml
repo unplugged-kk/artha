@@ -15,22 +15,13 @@ on:
   #
   #   * Release (workflow_dispatch): the formal release. Trigger from the
   #     Actions tab (or `gh workflow run "CI Pipeline" --ref main`) when you
-  #     actually want a release: it bumps the version, builds/signs/scans/pushes
-  #     the versioned + `:latest` images, and cuts a GitHub release. The inputs
-  #     below choose the version bump and let you supply your own release notes
-  #     (see docs/release-notes/README.md).
+  #     actually want a release: it publishes images and a GitHub release
+  #     from a tested commit with the version already set through a PR.
+  #     See docs/release-notes/README.md.
   workflow_dispatch:
     inputs:
-      release_type:
-        description: 'Version bump (ignored when an explicit "version" is given)'
-        type: choice
-        default: patch
-        options:
-          - patch
-          - minor
-          - major
       version:
-        description: 'Explicit version, e.g. 1.11.0 (overrides "release_type"; blank = bump)'
+        description: 'Expected committed version, e.g. 1.11.0 (blank = use committed version)'
         type: string
         default: ''
       release_notes:
@@ -42,9 +33,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Default to read-only access for all jobs. Jobs that need more (e.g. the
-# build-and-push job which pushes a version commit and GHCR images) opt in
-# with their own `permissions:` block. See CWE-275.
+# Default to read-only access. Jobs that publish opt in with their own
+# `permissions:` block. See CWE-275.
 permissions:
   contents: read
 
@@ -79,6 +69,8 @@ jobs:
       - run: npm run push:tls:test
       - run: npm run migration:lint:test
       - run: npm run migration:lint
+      - run: node --test ../scripts/release-provenance.test.mjs
+      - run: node --test ../scripts/beta-recovery-rehearsal.test.mjs
 
   backend-unit-tests:
     name: Backend Unit Tests
@@ -267,7 +259,7 @@ jobs:
           npx --yes license-checker-rseidelsohn \
             --production \
             --excludePrivatePackages \
-            --onlyAllow 'MIT;MIT-0;Apache-2.0;BSD-2-Clause;BSD-3-Clause;BSD;ISC;0BSD;CC0-1.0;CC-BY-3.0;CC-BY-4.0;Unlicense;Unicode-DFS-2016;Unicode-3.0;Python-2.0;BlueOak-1.0.0;AGPL-3.0;AGPL-3.0-only;AGPL-3.0-or-later;LGPL-3.0;LGPL-3.0-or-later;LGPL-3.0-only;LGPL-2.1;LGPL-2.1-or-later;LGPL-2.1-only;MPL-2.0;Zlib;WTFPL;MIT*;(MIT AND BSD-3-Clause);(MIT AND Zlib);(MIT AND ISC);(MPL-2.0 OR Apache-2.0)'
+            --onlyAllow 'MIT;MIT-0;Apache-2.0;BSD-2-Clause;BSD-3-Clause;BSD;ISC;0BSD;CC0-1.0;CC-BY-3.0;CC-BY-4.0;Unlicense;Unicode-DFS-2016;Unicode-3.0;Python-2.0;PSF-2.0;BlueOak-1.0.0;AGPL-3.0;AGPL-3.0-only;AGPL-3.0-or-later;LGPL-3.0;LGPL-3.0-or-later;LGPL-3.0-only;LGPL-2.1;LGPL-2.1-or-later;LGPL-2.1-only;MPL-2.0;Zlib;WTFPL;MIT*;(MIT AND BSD-3-Clause);(MIT AND Zlib);(MIT AND ISC);(MPL-2.0 OR Apache-2.0)'
 
   schema-drift:
     name: Schema vs Migrations Drift
@@ -650,19 +642,20 @@ jobs:
           # controllable destination, which this is not. Covered by oidc-reauth.service.spec.ts
           # and the callback cases in auth.controller.spec.ts.
           # b7502b6ea7c0a272ab08099b55d0392c_0 - Unsanitized user input in redirect [CWE-601], config-supplied target - review-by: 2026-11-06
-          # The two below are the backup module's attachment-integrity checks. The
-          # compared value is a SHA-256 digest already stored in transaction_attachments,
-          # recomputed from bytes the caller already has in the artifact they uploaded --
-          # not a secret an attacker could extract by timing a match. Same class as the
-          # payee-token and .mny-error-code exceptions above.
+          # The exception below is one of the backup module's attachment-integrity
+          # checks. The compared value is a SHA-256 digest already stored in
+          # transaction_attachments, recomputed from bytes the caller already has in
+          # the artifact they uploaded -- not a secret an attacker could extract by
+          # timing a match. Same class as the payee-token and .mny-error-code
+          # exceptions above.
           #
-          # These replace 82b63da498c997078f4520c82ea0a31a_0/_1, which were the same two
-          # comparisons while both sat in backend/src/backup/backup.service.ts. Issue
-          # #1092 split that file, and a Bearer fingerprint covers a location as well as
-          # a finding, so moving accepted code re-reports it under a new id. The
-          # acceptance decision has not changed, so the review-by date does not move
-          # either -- a refactor must not quietly reset somebody else's review clock.
-          # 4beb484f871a7489b5f5ff2df93f72f1_0 - Observable timing discrepancy [CWE-208] in the shared bytes-vs-metadata check, backend/src/backup/attachment-integrity.util.ts - review-by: 2026-11-05
+          # This comparison and the no-longer-detected entry removed above were split
+          # from 82b63da498c997078f4520c82ea0a31a_0/_1, which were the same checks while
+          # both sat in backend/src/backup/backup.service.ts. Issue #1092 split that file,
+          # and a Bearer fingerprint covers a location as well as a finding, so moving
+          # accepted code re-reports it under a new id. The acceptance decision has not
+          # changed, so the review-by date does not move either -- a refactor must not
+          # quietly reset somebody else's review clock.
           # 0ff64c8083ce01b1e8c867832c0dff85_0 - Observable timing discrepancy [CWE-208] comparing a legacy-staged attachment against its stored checksum, backend/src/backup/backup-attachment-transfer.service.ts - review-by: 2026-11-05
           # The one below is in backend/src/backup/support-backup/support-backup.service.ts,
           # the support-backup password gate. It is a typeof/length guard confirming a
@@ -724,16 +717,26 @@ jobs:
           # either comparison re-reports it under a new id.
           # 42b1a782e9498d534605bbb8addcfc25_0 - Observable timing discrepancy [CWE-208] comparing a Postgres constraint name against a literal, no secret compared - review-by: 2026-12-08
           # 42b1a782e9498d534605bbb8addcfc25_1 - Observable timing discrepancy [CWE-208] comparing a Postgres constraint name against a literal, no secret compared - review-by: 2026-12-08
-          exclude-fingerprint: "df1db3090cab23fd55c9a22789aa6b2f_0,9a51af5fd92c92c4c022addd331ee9c6_0,8145f16fcf77da087020769e5609a11b_0,b04cb91b90deb5e16504baa7ab95f678_0,b04cb91b90deb5e16504baa7ab95f678_1,b6c4552155ecc9b65a9205911f502bf1_0,b6c4552155ecc9b65a9205911f502bf1_1,b6c4552155ecc9b65a9205911f502bf1_2,b6c4552155ecc9b65a9205911f502bf1_3,c055716bae113b20589f9ea5c5963e65_0,f9b26e7d59d0f577ff9a0e93ea4f7b7c_0,f9b26e7d59d0f577ff9a0e93ea4f7b7c_1,f6196720ad017b3d11d24487792c1479_0,45093073db7d96d61cd30bceb943f63f_0,45093073db7d96d61cd30bceb943f63f_1,45093073db7d96d61cd30bceb943f63f_2,b7502b6ea7c0a272ab08099b55d0392c_0,4beb484f871a7489b5f5ff2df93f72f1_0,0ff64c8083ce01b1e8c867832c0dff85_0,1f87dd3b3950178c2eac383cfcead816_0,e717be7fe9c133adba7d48ccb371c6ba_0,173289a7a56f6f6b27dc2314746e9451_0,242a05abd45296bc2ba6d9174dc6f3dd_0,90aa4e42622acc64795b7d291a5d74f9_0,42b1a782e9498d534605bbb8addcfc25_0,42b1a782e9498d534605bbb8addcfc25_1"
+          # Manual escape of XML inline-string and sheet-name attribute values in the synthetic XLSX fixture, not HTML; it emits no markup or browser content. Covered by the E2E workbook import path.
+          # dafd89e4271e5760a207dfe3ab0f7365_0 - Manual XML escaping in the synthetic XLSX fixture [CWE-79] - review-by: 2027-01-28
+          # Operator-run accessibility CLI selects its own output directory; the fixed axe-summary.json basename is joined under that operator-provided directory, not user input to a service. The inline suppression did not affect this scanner version.
+          # f027fe757ee7a88acc39688040396c15_0 - Operator-provided output directory for an accessibility report [CWE-73] - review-by: 2027-01-28
+          # Node fetch rehearsal client keeps a separate cookie map and CSRF header per caller, not Express session configuration. It refuses non-loopback HTTP and redirects before credentials or backup headers leave the process; see rehearsal test.
+          # 90164c3bcd08be383cb8a7c705e04237_0 - Node fetch rehearsal client flagged as Express default session config [CWE-693] - review-by: 2027-01-28
+          # 90164c3bcd08be383cb8a7c705e04237_1 - Node fetch rehearsal client flagged as Express default session config [CWE-693] - review-by: 2027-01-28
+          # 90164c3bcd08be383cb8a7c705e04237_2 - Node fetch rehearsal client flagged as Express default session config [CWE-693] - review-by: 2027-01-28
+          # 90164c3bcd08be383cb8a7c705e04237_3 - Node fetch rehearsal client flagged as Express default session config [CWE-693] - review-by: 2027-01-28
+          # 90164c3bcd08be383cb8a7c705e04237_4 - Node fetch rehearsal client flagged as Express default session config [CWE-693] - review-by: 2027-01-28
+          # 90164c3bcd08be383cb8a7c705e04237_5 - Node fetch rehearsal client flagged as Express default session config [CWE-693] - review-by: 2027-01-28
+          exclude-fingerprint: "df1db3090cab23fd55c9a22789aa6b2f_0,9a51af5fd92c92c4c022addd331ee9c6_0,8145f16fcf77da087020769e5609a11b_0,b04cb91b90deb5e16504baa7ab95f678_0,b04cb91b90deb5e16504baa7ab95f678_1,b6c4552155ecc9b65a9205911f502bf1_0,b6c4552155ecc9b65a9205911f502bf1_1,b6c4552155ecc9b65a9205911f502bf1_2,b6c4552155ecc9b65a9205911f502bf1_3,c055716bae113b20589f9ea5c5963e65_0,f9b26e7d59d0f577ff9a0e93ea4f7b7c_0,f9b26e7d59d0f577ff9a0e93ea4f7b7c_1,f6196720ad017b3d11d24487792c1479_0,45093073db7d96d61cd30bceb943f63f_0,45093073db7d96d61cd30bceb943f63f_1,45093073db7d96d61cd30bceb943f63f_2,b7502b6ea7c0a272ab08099b55d0392c_0,0ff64c8083ce01b1e8c867832c0dff85_0,1f87dd3b3950178c2eac383cfcead816_0,e717be7fe9c133adba7d48ccb371c6ba_0,173289a7a56f6f6b27dc2314746e9451_0,242a05abd45296bc2ba6d9174dc6f3dd_0,90aa4e42622acc64795b7d291a5d74f9_0,42b1a782e9498d534605bbb8addcfc25_0,42b1a782e9498d534605bbb8addcfc25_1,dafd89e4271e5760a207dfe3ab0f7365_0,f027fe757ee7a88acc39688040396c15_0,90164c3bcd08be383cb8a7c705e04237_0,90164c3bcd08be383cb8a7c705e04237_1,90164c3bcd08be383cb8a7c705e04237_2,90164c3bcd08be383cb8a7c705e04237_3,90164c3bcd08be383cb8a7c705e04237_4,90164c3bcd08be383cb8a7c705e04237_5"
 
   # Resolve the release version and shared build metadata ONCE, so the parallel
   # backend/frontend build jobs below stamp identical version/date/sha values.
-  # No commit happens here: the release job owns the version-bump commit so the
-  # bump is only published after both images build and pass their CVE scan.
+  # The version bump is already in the tested revision, via a regular PR.
   prepare-release:
     name: Prepare Release
     runs-on: ubuntu-latest
-    # Manual-only: this is the release step (version bump, tag, signed images,
+    # Manual-only: this is the release step (tag, signed images,
     # SBOM/provenance attestations, Trivy scan). Triggered from the Actions tab
     # rather than on every push, so merges to main don't auto-publish.
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -763,43 +766,30 @@ jobs:
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
         with:
           node-version: 24
-          # Disable the package-manager cache: zizmor's cache-poisoning audit
-          # flags caches restored in a job that feeds a release. This job only
-          # runs `npm version`, so it never needs the cache anyway.
           package-manager-cache: false
 
-      # Decide the new version from the workflow inputs. An explicit `version`
-      # wins; otherwise bump major/minor/patch off backend/package.json. Inputs
-      # are read via env (never interpolated into the script) to avoid template
-      # injection.
-      - name: Resolve version
+      - name: Resolve committed version
         id: version
         env:
-          RELEASE_TYPE: ${{ inputs.release_type }}
-          EXPLICIT_VERSION: ${{ inputs.version }}
+          EXPECTED_VERSION: ${{ inputs.version }}
         run: |
-          CURRENT=$(node -p "require('./backend/package.json').version")
-          if [ -n "$EXPLICIT_VERSION" ]; then
-            if ! printf '%s' "$EXPLICIT_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-              echo "::error::Invalid version '$EXPLICIT_VERSION' (expected MAJOR.MINOR.PATCH, e.g. 1.11.0)"
-              exit 1
-            fi
-            NEW_VERSION="$EXPLICIT_VERSION"
-          else
-            IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
-            case "${RELEASE_TYPE:-patch}" in
-              major) NEW_VERSION="$((MAJOR + 1)).0.0" ;;
-              minor) NEW_VERSION="$MAJOR.$((MINOR + 1)).0" ;;
-              *)     NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))" ;;
-            esac
+          VERSION=$(node -p "require('./backend/package.json').version")
+          FRONTEND_VERSION=$(node -p "require('./frontend/package.json').version")
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$VERSION" != "$FRONTEND_VERSION" ]]; then
+            echo "::error::Backend and frontend must have the same committed release version"
+            exit 1
           fi
-          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Resolved version: $CURRENT -> $NEW_VERSION (type=${RELEASE_TYPE:-patch}, explicit=${EXPLICIT_VERSION:-none})"
+          if [[ -n "$EXPECTED_VERSION" && "$VERSION" != "$EXPECTED_VERSION" ]]; then
+            echo "::error::Committed version does not match the requested version"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Set build metadata
         id: meta
@@ -818,10 +808,14 @@ jobs:
     runs-on: ubuntu-latest
     needs: prepare-release
     permissions:
+      contents: read # checkout the gated SHA and check for an existing release tag
       packages: write # to push the signed multi-arch images to GHCR
       id-token: write # for cosign keyless signing via GitHub's OIDC token
       attestations: write # for SBOM and provenance attestations on the published images
       security-events: write # for Trivy to upload SARIF results to the Security tab
+    outputs:
+      backend_digest: ${{ steps.backend-digest.outputs.digest }}
+      frontend_digest: ${{ steps.frontend-digest.outputs.digest }}
     strategy:
       # Don't cancel the frontend build if the backend fails (or vice versa) -
       # we want both results.
@@ -832,39 +826,32 @@ jobs:
             image: ghcr.io/unplugged-kk/artha-backend
             context: .
             file: backend/Dockerfile
-            workdir: backend
             title: Artha Backend
             description: Backend for Artha, a self-hosted personal finance app
           - name: frontend
             image: ghcr.io/unplugged-kk/artha-frontend
             context: frontend
             file: frontend/Dockerfile
-            workdir: frontend
             title: Artha Frontend
             description: Frontend for Artha, a self-hosted personal finance app
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
+          ref: ${{ needs.prepare-release.outputs.git_sha }}
           persist-credentials: false
 
-      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
-        with:
-          node-version: 24
-          # Disable the package-manager cache in this publish job. zizmor's
-          # cache-poisoning audit flags caches that are restored in a job which
-          # publishes runtime artifacts (the signed GHCR images below): a
-          # poisoned cache could taint a release. This job only runs `npm
-          # version`, so it never needs the cache anyway.
-          package-manager-cache: false
-
-      # Stamp the resolved version into this image's package.json so the built
-      # artifact reports the right version. The bump is intentionally NOT
-      # committed here - the release job below owns the version-bump commit.
-      - name: Stamp version
+      # Successful prepare-release results are reused by failed-job reruns.
+      - name: Refuse a published version
         env:
           VERSION: ${{ needs.prepare-release.outputs.version }}
-          WORKDIR: ${{ matrix.workdir }}
-        run: cd "$WORKDIR" && npm version "$VERSION" --no-git-tag-version --allow-same-version
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/v${VERSION}" \
+            --jq ".[] | select(.ref == \"refs/tags/v${VERSION}\") | .ref")
+          if [[ -n "$TAG" ]]; then
+            echo "::error::Version already tagged; refusing to overwrite its images"
+            exit 1
+          fi
 
       - name: Log in to GHCR
         uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
@@ -890,9 +877,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           provenance: true
           sbom: true
-          tags: |
-            ${{ matrix.image }}:latest
-            ${{ matrix.image }}:${{ needs.prepare-release.outputs.version }}
+          tags: ${{ matrix.image }}:${{ needs.prepare-release.outputs.version }}
           build-args: |
             GIT_SHA=${{ needs.prepare-release.outputs.git_sha }}
             BUILD_DATE=${{ needs.prepare-release.outputs.build_date }}
@@ -920,12 +905,7 @@ jobs:
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
           IMAGE: ${{ matrix.image }}
-          VERSION: ${{ needs.prepare-release.outputs.version }}
-        run: |
-          cosign sign --yes \
-            "${IMAGE}@${DIGEST}" \
-            "${IMAGE}:${VERSION}" \
-            "${IMAGE}:latest"
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
 
       # Generate and attest an SPDX SBOM for the image. The provenance and SBOM
       # produced by docker/build-push-action above are embedded in the OCI
@@ -965,6 +945,7 @@ jobs:
 
       - name: Upload Trivy SARIF
         if: always()
+        continue-on-error: true # reporting only; the digest scan below blocks on critical CVEs
         uses: github/codeql-action/upload-sarif@fb0994ef1c058010acf1efccff928b0a83b1ed54 # v4.32.6
         with:
           sarif_file: trivy-${{ matrix.name }}.sarif
@@ -979,60 +960,66 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
 
-  # Both images are built, signed, attested and scanned at this point. Now -
-  # and only now - commit/push the version bump and cut the GitHub release, so
-  # a failed or vulnerable build never leaves a dangling version commit.
+      # Distinct output names per matrix leg prevent either image from
+      # replacing the other leg's digest in the release job's inputs.
+      - name: Record scanned backend digest
+        id: backend-digest
+        if: matrix.name == 'backend'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+
+      - name: Record scanned frontend digest
+        id: frontend-digest
+        if: matrix.name == 'frontend'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+
+  # Only tag after both images have passed the publication gates.
   release:
-    name: Commit Version & Release
+    name: Tag Tested Revision & Release
     runs-on: ubuntu-latest
     needs: [prepare-release, build-and-push]
     permissions:
-      contents: write # to push the version-bump commit and create the GitHub release
+      contents: write # create the release tag and GitHub release
+      packages: read # verify versioned tags still reference this run's digests
     steps:
-      # persist-credentials is intentionally left at its default (true) here:
-      # the "Commit version bump" step runs `git push` to publish the version
-      # bump and needs the token wired into the checkout.
-      #
-      # RELEASE_TOKEN is a fine-grained PAT owned by a repo admin (Contents:
-      # write, scoped to this repo). The default GITHUB_TOKEN acts as
-      # github-actions[bot], which is NOT an admin and so cannot bypass branch
-      # protection; pushing with an admin PAT lets the [skip ci] version-bump
-      # commit through the required "Verify PR checklist" check on main, given
-      # that "Do not allow bypassing the above settings" is unchecked on the
-      # main rule (admins may bypass). No PR/check is forged.
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
-          token: ${{ secrets.RELEASE_TOKEN }}
-          persist-credentials: true
+          ref: ${{ needs.prepare-release.outputs.git_sha }}
+          persist-credentials: false
 
-      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+      - name: Log in to GHCR for verification
+        uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
         with:
-          node-version: 24
-          package-manager-cache: false
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
 
-      # Re-apply the resolved version to both package.json files (kept in
-      # lockstep) and commit it. Deterministic: the version was decided in
-      # prepare-release.
-      - name: Bump version
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
+
+      - name: Verify published digests
         env:
           VERSION: ${{ needs.prepare-release.outputs.version }}
+          BACKEND_DIGEST: ${{ needs.build-and-push.outputs.backend_digest }}
+          FRONTEND_DIGEST: ${{ needs.build-and-push.outputs.frontend_digest }}
         run: |
-          cd backend  && npm version "$VERSION" --no-git-tag-version --allow-same-version && cd ..
-          cd frontend && npm version "$VERSION" --no-git-tag-version --allow-same-version && cd ..
-
-      # Pushes the version bump directly to protected main. The push is
-      # authenticated with RELEASE_TOKEN (admin PAT, wired in via the checkout
-      # above), so it bypasses the required status check rather than forging one.
-      - name: Commit version bump
-        env:
-          VERSION: ${{ needs.prepare-release.outputs.version }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add backend/package.json backend/package-lock.json frontend/package.json frontend/package-lock.json
-          git commit -m "chore: bump version to ${VERSION} [skip ci]"
-          git pull --rebase
-          git push
+          verify_digest() {
+            local image=$1 expected=$2 actual
+            if [[ ! "$expected" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+              echo "::error::Missing or invalid scanned digest for $image"
+              return 1
+            fi
+            actual=$(docker buildx imagetools inspect "$image:$VERSION" --format '{{.Manifest.Digest}}')
+            if [[ "$actual" != "$expected" ]]; then
+              echo "::error::$image:$VERSION no longer points to the scanned digest"
+              return 1
+            fi
+          }
+          verify_digest ghcr.io/unplugged-kk/artha-backend "$BACKEND_DIGEST"
+          verify_digest ghcr.io/unplugged-kk/artha-frontend "$FRONTEND_DIGEST"
 
       # Resolve the release notes body. Precedence: the `release_notes` input,
       # then a committed docs/release-notes/<version>.md, then GitHub's
@@ -1067,19 +1054,61 @@ jobs:
 
       - name: Create GitHub release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare-release.outputs.version }}
+          GIT_SHA: ${{ needs.prepare-release.outputs.git_sha }}
           NOTES_PATH: ${{ steps.notes.outputs.path }}
         run: |
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f "ref=refs/tags/v${VERSION}" -f "sha=${GIT_SHA}"
           if [ -n "$NOTES_PATH" ]; then
-            gh release create "v${VERSION}" \
+            gh release create "v${VERSION}" --verify-tag --target "$GIT_SHA" \
               --title "v${VERSION}" \
               --notes-file "$NOTES_PATH"
           else
-            gh release create "v${VERSION}" \
+            gh release create "v${VERSION}" --verify-tag --target "$GIT_SHA" \
               --title "v${VERSION}" \
               --generate-notes
           fi
+
+  promote-latest:
+    name: Promote Scanned Release Images
+    runs-on: ubuntu-latest
+    needs: [prepare-release, build-and-push, release]
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
+
+      - name: Promote scanned digests to latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+          BACKEND_DIGEST: ${{ needs.build-and-push.outputs.backend_digest }}
+          FRONTEND_DIGEST: ${{ needs.build-and-push.outputs.frontend_digest }}
+        run: |
+          latest=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
+          if [[ "$latest" != "v$VERSION" ]]; then
+            echo "Not promoting v$VERSION: the latest GitHub release is $latest"
+            exit 0
+          fi
+          if [[ ! "$BACKEND_DIGEST" =~ ^sha256:[a-f0-9]{64}$ || ! "$FRONTEND_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Missing or invalid scanned digests"
+            exit 1
+          fi
+          for component in backend frontend; do
+            image="ghcr.io/unplugged-kk/artha-$component"
+            digest=$BACKEND_DIGEST
+            if [[ "$component" == frontend ]]; then digest=$FRONTEND_DIGEST; fi
+            docker buildx imagetools create --tag "$image:latest" "$image@$digest"
+          done
 
   # ---------------------------------------------------------------------------
   # Preview publish (push to main)
@@ -1305,7 +1334,9 @@ jobs:
   # instead of hanging.
   e2e-browsers:
     name: E2E Browser Cache
-    runs-on: ubuntu-latest
+    # Keep both E2E jobs on the same Playwright-supported OS; the browser cache
+    # is reused by the shards and ubuntu26.04-x64 is not supported by Playwright 1.58.
+    runs-on: ubuntu-24.04
     needs: [backend-unit-tests, frontend-unit-tests]
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
@@ -1335,7 +1366,7 @@ jobs:
   # run blocks the container build/push. Retries (2 in CI) absorb flakiness.
   e2e-tests:
     name: E2E Tests (shard ${{ matrix.shard }}/4)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Depends on e2e-browsers so the Playwright cache is fully populated before
     # any shard starts; the backend/frontend unit-test gate is inherited
     # transitively through e2e-browsers.

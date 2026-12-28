@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
 const mockPush = vi.fn();
@@ -587,6 +587,24 @@ describe('useTransactionFilters - URL update', () => {
     vi.clearAllMocks();
     mockSearchParams = new URLSearchParams();
     localStorage.clear();
+  });
+
+  afterEach(() => {
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('does not replace an already canonical filter URL', () => {
+    window.history.replaceState({}, '', '/transactions');
+    const { result } = renderHook(() => useTransactionFilters(defaultOptions));
+    act(() => {
+      result.current.updateUrl(1, {
+        accountIds: [], categoryIds: [], payeeIds: [], tagIds: [],
+        startDate: '', endDate: '', search: '', amountFrom: '', amountTo: '',
+        statuses: [], originalCurrencyCodes: [],
+        tagKey: '', tagKeyOp: 'hasValue', tagKeyValue: '', hasAttachments: '',
+      });
+    });
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it('updates URL with all params when push=false (replace)', () => {

@@ -269,6 +269,7 @@ export function useTransactionFilters({ accounts, categories, payees, tags, week
 
     const queryString = params.toString();
     const newUrl = queryString ? `/transactions?${queryString}` : '/transactions';
+    if (!push && newUrl === `${window.location.pathname}${window.location.search}`) return;
     if (push) {
       router.push(newUrl, { scroll: false });
     } else {
