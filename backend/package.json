@@ -136,7 +136,8 @@
     "glob@13": "15.0.17",
     "typeorm": {
       "glob": "15.0.17"
-    }
+    },
+    "test-exclude": "8.0.0"
   },
   "jest": {
     "moduleFileExtensions": [
