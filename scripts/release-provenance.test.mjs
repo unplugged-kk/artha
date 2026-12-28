@@ -6,12 +6,21 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
-const job = (name) => workflow.match(new RegExp(`^  ${name}:\\n((?:^(?: {4}.*|)?\\n)*)`, 'm'))?.[1] ?? '';
+function blockAfter(source, heading, prefix) {
+  const lines = source.split('\n');
+  const start = lines.indexOf(heading);
+  if (start < 0) return '';
+  const end = lines.findIndex((line, index) => index > start && line.trim() && !line.startsWith(prefix));
+  return lines.slice(start + 1, end < 0 ? undefined : end).join('\n') + '\n';
+}
+
+const job = (name) => blockAfter(workflow, `  ${name}:`, '    ');
 const sha = '1'.repeat(40);
 
 function runStep(jobName, stepName, stubs, env, source = workflow) {
-  const script = (source === workflow ? job(jobName) : source).match(new RegExp(`      - name: ${stepName}\\n[\\s\\S]*?        run: \\|\\n((?:          .*\\n|\\n)+)`))?.[1];
-  assert.ok(script, `Missing workflow step: ${stepName}`);
+  const step = blockAfter(source === workflow ? job(jobName) : source, `      - name: ${stepName}`, '        ');
+  const script = blockAfter(step, '        run: |', '          ');
+  assert.ok(script.trim(), `Missing workflow script: ${stepName}`);
   return spawnSync('bash', ['-ec', `${stubs}\n${script}`], {
     env: { PATH: process.env.PATH, GITHUB_REPOSITORY: 'owner/artha', GIT_SHA: sha, ...env },
     encoding: 'utf8',
@@ -123,7 +132,7 @@ test('fork image builds cannot write release tags in the Artha repository', () =
   for (const ref of ['main', 'latest', '1.2.3']) {
     const result = run('unplugged-kk/artha', ref);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, new RegExp(`artha-backend:fork-${ref.replaceAll('.', '\\.')}\\n`));
+    assert.ok(result.stdout.includes(`artha-backend:fork-${ref}\n`));
     assert.doesNotMatch(result.stdout, /artha-backend:(?:latest|1\.2\.3)\n/);
   }
   assert.match(run('someone/artha', 'main').stdout, /artha-backend:latest/);
