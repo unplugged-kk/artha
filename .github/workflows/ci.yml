@@ -70,6 +70,7 @@ jobs:
       - run: npm run migration:lint:test
       - run: npm run migration:lint
       - run: node --test ../scripts/release-provenance.test.mjs
+      - run: node --test ../scripts/beta-recovery-rehearsal.test.mjs
 
   backend-unit-tests:
     name: Backend Unit Tests
@@ -641,18 +642,20 @@ jobs:
           # controllable destination, which this is not. Covered by oidc-reauth.service.spec.ts
           # and the callback cases in auth.controller.spec.ts.
           # b7502b6ea7c0a272ab08099b55d0392c_0 - Unsanitized user input in redirect [CWE-601], config-supplied target - review-by: 2026-11-06
-          # The two below are the backup module's attachment-integrity checks. The
-          # compared value is a SHA-256 digest already stored in transaction_attachments,
-          # recomputed from bytes the caller already has in the artifact they uploaded --
-          # not a secret an attacker could extract by timing a match. Same class as the
-          # payee-token and .mny-error-code exceptions above.
+          # The exception below is one of the backup module's attachment-integrity
+          # checks. The compared value is a SHA-256 digest already stored in
+          # transaction_attachments, recomputed from bytes the caller already has in
+          # the artifact they uploaded -- not a secret an attacker could extract by
+          # timing a match. Same class as the payee-token and .mny-error-code
+          # exceptions above.
           #
-          # These replace 82b63da498c997078f4520c82ea0a31a_0/_1, which were the same two
-          # comparisons while both sat in backend/src/backup/backup.service.ts. Issue
-          # #1092 split that file, and a Bearer fingerprint covers a location as well as
-          # a finding, so moving accepted code re-reports it under a new id. The
-          # acceptance decision has not changed, so the review-by date does not move
-          # either -- a refactor must not quietly reset somebody else's review clock.
+          # This comparison and the no-longer-detected entry removed above were split
+          # from 82b63da498c997078f4520c82ea0a31a_0/_1, which were the same checks while
+          # both sat in backend/src/backup/backup.service.ts. Issue #1092 split that file,
+          # and a Bearer fingerprint covers a location as well as a finding, so moving
+          # accepted code re-reports it under a new id. The acceptance decision has not
+          # changed, so the review-by date does not move either -- a refactor must not
+          # quietly reset somebody else's review clock.
           # 0ff64c8083ce01b1e8c867832c0dff85_0 - Observable timing discrepancy [CWE-208] comparing a legacy-staged attachment against its stored checksum, backend/src/backup/backup-attachment-transfer.service.ts - review-by: 2026-11-05
           # The one below is in backend/src/backup/support-backup/support-backup.service.ts,
           # the support-backup password gate. It is a typeof/length guard confirming a
