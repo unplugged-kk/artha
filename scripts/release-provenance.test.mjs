@@ -27,6 +27,13 @@ function runStep(jobName, stepName, stubs, env, source = workflow) {
   });
 }
 
+test('E2E browser producer and shards pin one Playwright-supported Ubuntu', () => {
+  for (const name of ['e2e-browsers', 'e2e-tests']) {
+    assert.match(job(name), /runs-on: ubuntu-24\.04\n/);
+    assert.doesNotMatch(job(name), /runs-on: ubuntu-latest\n/);
+  }
+});
+
 test('release build and publish jobs check out the tested SHA without mutating source or pushing main', () => {
   for (const name of ['build-and-push', 'release']) {
     const steps = job(name);

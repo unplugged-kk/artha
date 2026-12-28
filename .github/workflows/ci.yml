@@ -1321,7 +1321,9 @@ jobs:
   # instead of hanging.
   e2e-browsers:
     name: E2E Browser Cache
-    runs-on: ubuntu-latest
+    # Keep both E2E jobs on the same Playwright-supported OS; the browser cache
+    # is reused by the shards and ubuntu26.04-x64 is not supported by Playwright 1.58.
+    runs-on: ubuntu-24.04
     needs: [backend-unit-tests, frontend-unit-tests]
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
@@ -1351,7 +1353,7 @@ jobs:
   # run blocks the container build/push. Retries (2 in CI) absorb flakiness.
   e2e-tests:
     name: E2E Tests (shard ${{ matrix.shard }}/4)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Depends on e2e-browsers so the Playwright cache is fully populated before
     # any shard starts; the backend/frontend unit-test gate is inherited
     # transitively through e2e-browsers.
