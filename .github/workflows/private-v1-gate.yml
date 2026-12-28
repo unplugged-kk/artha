@@ -30,12 +30,9 @@ jobs:
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            backend/package-lock.json
-            frontend/package-lock.json
-            e2e/package-lock.json
+          # This job uploads evidence artifacts; keep dependency installation
+          # uncached so a poisoned package cache cannot enter the release gate.
+          package-manager-cache: false
       - name: Install locked dependencies
         run: |
           npm ci
