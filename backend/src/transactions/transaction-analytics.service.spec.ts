@@ -2287,6 +2287,67 @@ describe("TransactionAnalyticsService", () => {
         .join(" | ");
       expect(calls).toMatch(/> 0/);
     });
+
+    it("forwards ordinary convertedTotals, including an explicit null on incomplete FX", async () => {
+      const base = {
+        ordinaryIncome: 0,
+        ordinaryExpenses: 25,
+        netOrdinaryCashFlow: -25,
+        unclassifiedCredits: 0,
+        grossMovement: 25,
+        ordinaryTransactionCount: 1,
+        currency: "INR",
+        fxComplete: true,
+        missingCurrencies: [],
+        missingRatePairs: [],
+        byCurrency: {
+          INR: {
+            currency: "INR",
+            ordinaryIncome: 0,
+            ordinaryExpenses: 25,
+            netOrdinaryCashFlow: -25,
+            unclassifiedCredits: 0,
+            grossMovement: 25,
+            ordinaryTransactionCount: 1,
+          },
+        },
+      };
+      const convertedTotals = {
+        currency: "INR",
+        ordinaryIncome: 0,
+        ordinaryExpenses: 25,
+        netOrdinaryCashFlow: -25,
+        unclassifiedCredits: 0,
+        grossMovement: 25,
+      };
+      const ordinary = {
+        getOrdinarySummary: jest
+          .fn()
+          .mockResolvedValueOnce({ ...base, convertedTotals })
+          .mockResolvedValueOnce({
+            ...base,
+            ordinaryExpenses: null,
+            netOrdinaryCashFlow: null,
+            grossMovement: null,
+            fxComplete: false,
+            missingCurrencies: ["USD"],
+            missingRatePairs: ["USD->INR"],
+            convertedTotals: null,
+          }),
+      };
+      const withOrdinary = new TransactionAnalyticsService(
+        {} as never,
+        ordinary as never,
+      );
+      const input = { startDate: "2026-01-01", endDate: "2026-01-31" };
+
+      const complete = await withOrdinary.getLlmListTransactions(userId, input);
+      const incomplete = await withOrdinary.getLlmListTransactions(userId, input);
+
+      expect(complete.convertedTotals).toEqual(convertedTotals);
+      expect(incomplete.convertedTotals).toBeNull();
+      expect(incomplete.fxComplete).toBe(false);
+    });
   });
 
   describe("getLlmGroupedBreakdown (via getLlmQueryTransactions)", () => {

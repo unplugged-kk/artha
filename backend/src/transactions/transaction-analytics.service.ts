@@ -6,6 +6,7 @@ import { Category } from "../categories/entities/category.entity";
 import { UserPreference } from "../users/entities/user-preference.entity";
 import {
   OrdinaryCashSummaryService,
+  OrdinaryConvertedTotals,
   OrdinaryCurrencyBucket,
   OrdinarySummaryFilters,
 } from "./ordinary-cash-summary.service";
@@ -180,6 +181,7 @@ export interface LlmListTransactionsResult {
   fxComplete?: boolean;
   missingCurrencies?: string[];
   missingRatePairs?: string[];
+  convertedTotals?: OrdinaryConvertedTotals | null;
   byCurrency?: Record<
     string,
     {
@@ -1367,6 +1369,7 @@ export class TransactionAnalyticsService {
       ...(summary.missingRatePairs.length > 0
         ? { missingRatePairs: summary.missingRatePairs }
         : {}),
+      convertedTotals: summary.convertedTotals,
       ...(byCurrency ? { byCurrency } : {}),
       ...(extra.groupedBy !== undefined ? { groupedBy: extra.groupedBy } : {}),
       ...(extra.breakdown !== undefined ? { breakdown: extra.breakdown } : {}),

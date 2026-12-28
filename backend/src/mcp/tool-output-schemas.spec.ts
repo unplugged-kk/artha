@@ -109,6 +109,7 @@ const cases: Array<{ name: string; schema: OutputSchema; raw: unknown }> = [
       totalExpenses: 5,
       netCashFlow: -5,
       transactionCount: 1,
+      convertedTotals: null,
       byCurrency: {
         USD: {
           totalIncome: 0,
@@ -122,6 +123,27 @@ const cases: Array<{ name: string; schema: OutputSchema; raw: unknown }> = [
         { category: "Food", categoryId: "cat-1", total: 5, count: 1 },
         { category: "Uncategorized", categoryId: null, total: 2, count: 1 },
       ],
+    },
+  },
+  {
+    name: "listTransactionsOutput (complete converted totals)",
+    schema: schemas.listTransactionsOutput,
+    raw: {
+      totalIncome: 100,
+      totalExpenses: 25,
+      netCashFlow: 75,
+      transactionCount: 2,
+      fxComplete: true,
+      currency: "INR",
+      convertedTotals: {
+        currency: "INR",
+        ordinaryIncome: 100,
+        ordinaryExpenses: 25,
+        netOrdinaryCashFlow: 75,
+        unclassifiedCredits: 0,
+        grossMovement: 125,
+      },
+      groupedBy: "none",
     },
   },
   {
