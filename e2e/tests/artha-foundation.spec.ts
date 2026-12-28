@@ -2,7 +2,7 @@ import { test, expect, type Page } from '../fixtures';
 import { createApiClient, uniqueId, randomCurrencyCode } from '../helpers/api';
 import { createTransaction, createCurrency } from '../helpers/factories';
 import { E2E_DEFAULT_PASSWORD } from '../helpers/credentials';
-import { gotoStable } from '../helpers/nav';
+import { gotoStable, reloadStable } from '../helpers/nav';
 
 // Foundational Artha journeys that no other spec owns: the first-run onboarding
 // and its INR-first default (A), multi-currency display + a persisted currency
@@ -196,7 +196,7 @@ test.describe('Journey C -- multi-currency display and a persisted switch', () =
     await expect(currency).toBeVisible({ timeout: 15000 });
     await currency.selectOption('USD');
     await expect(page.getByText(/preferences saved/i)).toBeVisible();
-    await page.reload();
+    await reloadStable(page);
     await expect(page.getByLabel('Default Currency')).toHaveValue('USD');
 
     const prefs = await api.get<{ defaultCurrency: string }>(
@@ -239,7 +239,7 @@ test.describe('Journey F -- navigation integrity', () => {
     ]) {
       await gotoRoute(page, href);
       await expectHealthyPage(page, href);
-      await page.reload();
+      await reloadStable(page);
       await expectHealthyPage(page, href);
     }
 
