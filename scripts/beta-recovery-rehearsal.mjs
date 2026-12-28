@@ -9,6 +9,7 @@
  *   restore  <baseUrl> <in.artha>       restore that backup as the owner of an empty installation
  *   compare  <a.json> <b.json>          exit 1 on any difference
  *
+ * Use an HTTPS origin or loopback HTTP. Redirects are refused.
  * Credentials come from the environment and are never printed:
  * REHEARSAL_OWNER_EMAIL, REHEARSAL_OWNER_PASSWORD, REHEARSAL_TENANT_EMAIL,
  * REHEARSAL_TENANT_PASSWORD, REHEARSAL_BACKUP_PASSWORD.
@@ -28,7 +29,17 @@ const env = (name) => {
 const out = (line) => process.stdout.write(`${line}\n`);
 const minor = (value) => Math.round(Number(value) * 100);
 
-/** A cookie-carrying API session with the double-submit CSRF header. */
+function rehearsalOrigin(value) {
+  const url = URL.parse(value);
+  const loopback = url && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (!url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) ||
+      url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('Rehearsal requires HTTPS or loopback HTTP with an origin-only URL');
+  }
+  return url.origin;
+}
+
+/** A cookie-carrying API client with the double-submit CSRF header. */
 function session(baseUrl) {
   const jar = new Map();
   const cookieHeader = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
@@ -36,6 +47,7 @@ function session(baseUrl) {
     const csrf = jar.get('csrf_token');
     const res = await fetch(`${baseUrl}/api/v1${path}`, {
       method,
+      redirect: 'manual',
       headers: {
         ...(json ? { 'Content-Type': 'application/json' } : {}),
         ...(csrf ? { 'X-CSRF-Token': decodeURIComponent(csrf) } : {}),
@@ -44,6 +56,9 @@ function session(baseUrl) {
       },
       body: json ? JSON.stringify(json) : body,
     });
+    if (res.status >= 300 && res.status < 400) {
+      throw new Error(`${method} ${path}: redirect refused (${res.status})`);
+    }
     for (const c of res.headers.getSetCookie()) {
       const [pair] = c.split(';');
       const i = pair.indexOf('=');
@@ -228,4 +243,5 @@ if (!commands[command]) {
   process.stderr.write('usage: beta-recovery-rehearsal.mjs seed|manifest|isolation|export|restore|compare ...\n');
   process.exit(2);
 }
-await commands[command](...args);
+if (command === 'compare') compare(...args);
+else await commands[command](rehearsalOrigin(args[0]), ...args.slice(1));
