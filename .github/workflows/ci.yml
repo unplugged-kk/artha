@@ -15,22 +15,13 @@ on:
   #
   #   * Release (workflow_dispatch): the formal release. Trigger from the
   #     Actions tab (or `gh workflow run "CI Pipeline" --ref main`) when you
-  #     actually want a release: it bumps the version, builds/signs/scans/pushes
-  #     the versioned + `:latest` images, and cuts a GitHub release. The inputs
-  #     below choose the version bump and let you supply your own release notes
-  #     (see docs/release-notes/README.md).
+  #     actually want a release: it publishes images and a GitHub release
+  #     from a tested commit with the version already set through a PR.
+  #     See docs/release-notes/README.md.
   workflow_dispatch:
     inputs:
-      release_type:
-        description: 'Version bump (ignored when an explicit "version" is given)'
-        type: choice
-        default: patch
-        options:
-          - patch
-          - minor
-          - major
       version:
-        description: 'Explicit version, e.g. 1.11.0 (overrides "release_type"; blank = bump)'
+        description: 'Expected committed version, e.g. 1.11.0 (blank = use committed version)'
         type: string
         default: ''
       release_notes:
@@ -42,9 +33,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Default to read-only access for all jobs. Jobs that need more (e.g. the
-# build-and-push job which pushes a version commit and GHCR images) opt in
-# with their own `permissions:` block. See CWE-275.
+# Default to read-only access. Jobs that publish opt in with their own
+# `permissions:` block. See CWE-275.
 permissions:
   contents: read
 
@@ -79,6 +69,7 @@ jobs:
       - run: npm run push:tls:test
       - run: npm run migration:lint:test
       - run: npm run migration:lint
+      - run: node --test ../scripts/release-provenance.test.mjs
 
   backend-unit-tests:
     name: Backend Unit Tests
@@ -728,12 +719,11 @@ jobs:
 
   # Resolve the release version and shared build metadata ONCE, so the parallel
   # backend/frontend build jobs below stamp identical version/date/sha values.
-  # No commit happens here: the release job owns the version-bump commit so the
-  # bump is only published after both images build and pass their CVE scan.
+  # The version bump is already in the tested revision, via a regular PR.
   prepare-release:
     name: Prepare Release
     runs-on: ubuntu-latest
-    # Manual-only: this is the release step (version bump, tag, signed images,
+    # Manual-only: this is the release step (tag, signed images,
     # SBOM/provenance attestations, Trivy scan). Triggered from the Actions tab
     # rather than on every push, so merges to main don't auto-publish.
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -763,43 +753,30 @@ jobs:
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
         with:
           node-version: 24
-          # Disable the package-manager cache: zizmor's cache-poisoning audit
-          # flags caches restored in a job that feeds a release. This job only
-          # runs `npm version`, so it never needs the cache anyway.
           package-manager-cache: false
 
-      # Decide the new version from the workflow inputs. An explicit `version`
-      # wins; otherwise bump major/minor/patch off backend/package.json. Inputs
-      # are read via env (never interpolated into the script) to avoid template
-      # injection.
-      - name: Resolve version
+      - name: Resolve committed version
         id: version
         env:
-          RELEASE_TYPE: ${{ inputs.release_type }}
-          EXPLICIT_VERSION: ${{ inputs.version }}
+          EXPECTED_VERSION: ${{ inputs.version }}
         run: |
-          CURRENT=$(node -p "require('./backend/package.json').version")
-          if [ -n "$EXPLICIT_VERSION" ]; then
-            if ! printf '%s' "$EXPLICIT_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-              echo "::error::Invalid version '$EXPLICIT_VERSION' (expected MAJOR.MINOR.PATCH, e.g. 1.11.0)"
-              exit 1
-            fi
-            NEW_VERSION="$EXPLICIT_VERSION"
-          else
-            IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
-            case "${RELEASE_TYPE:-patch}" in
-              major) NEW_VERSION="$((MAJOR + 1)).0.0" ;;
-              minor) NEW_VERSION="$MAJOR.$((MINOR + 1)).0" ;;
-              *)     NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))" ;;
-            esac
+          VERSION=$(node -p "require('./backend/package.json').version")
+          FRONTEND_VERSION=$(node -p "require('./frontend/package.json').version")
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$VERSION" != "$FRONTEND_VERSION" ]]; then
+            echo "::error::Backend and frontend must have the same committed release version"
+            exit 1
           fi
-          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Resolved version: $CURRENT -> $NEW_VERSION (type=${RELEASE_TYPE:-patch}, explicit=${EXPLICIT_VERSION:-none})"
+          if [[ -n "$EXPECTED_VERSION" && "$VERSION" != "$EXPECTED_VERSION" ]]; then
+            echo "::error::Committed version does not match the requested version"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Set build metadata
         id: meta
@@ -818,6 +795,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: prepare-release
     permissions:
+      contents: read # checkout the gated SHA and check for an existing release tag
       packages: write # to push the signed multi-arch images to GHCR
       id-token: write # for cosign keyless signing via GitHub's OIDC token
       attestations: write # for SBOM and provenance attestations on the published images
@@ -832,39 +810,32 @@ jobs:
             image: ghcr.io/unplugged-kk/artha-backend
             context: .
             file: backend/Dockerfile
-            workdir: backend
             title: Artha Backend
             description: Backend for Artha, a self-hosted personal finance app
           - name: frontend
             image: ghcr.io/unplugged-kk/artha-frontend
             context: frontend
             file: frontend/Dockerfile
-            workdir: frontend
             title: Artha Frontend
             description: Frontend for Artha, a self-hosted personal finance app
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
+          ref: ${{ needs.prepare-release.outputs.git_sha }}
           persist-credentials: false
 
-      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
-        with:
-          node-version: 24
-          # Disable the package-manager cache in this publish job. zizmor's
-          # cache-poisoning audit flags caches that are restored in a job which
-          # publishes runtime artifacts (the signed GHCR images below): a
-          # poisoned cache could taint a release. This job only runs `npm
-          # version`, so it never needs the cache anyway.
-          package-manager-cache: false
-
-      # Stamp the resolved version into this image's package.json so the built
-      # artifact reports the right version. The bump is intentionally NOT
-      # committed here - the release job below owns the version-bump commit.
-      - name: Stamp version
+      # Successful prepare-release results are reused by failed-job reruns.
+      - name: Refuse a published version
         env:
           VERSION: ${{ needs.prepare-release.outputs.version }}
-          WORKDIR: ${{ matrix.workdir }}
-        run: cd "$WORKDIR" && npm version "$VERSION" --no-git-tag-version --allow-same-version
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/v${VERSION}" \
+            --jq ".[] | select(.ref == \"refs/tags/v${VERSION}\") | .ref")
+          if [[ -n "$TAG" ]]; then
+            echo "::error::Version already tagged; refusing to overwrite its images"
+            exit 1
+          fi
 
       - name: Log in to GHCR
         uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
@@ -979,60 +950,18 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
 
-  # Both images are built, signed, attested and scanned at this point. Now -
-  # and only now - commit/push the version bump and cut the GitHub release, so
-  # a failed or vulnerable build never leaves a dangling version commit.
+  # Only tag after both images have passed the publication gates.
   release:
-    name: Commit Version & Release
+    name: Tag Tested Revision & Release
     runs-on: ubuntu-latest
     needs: [prepare-release, build-and-push]
     permissions:
-      contents: write # to push the version-bump commit and create the GitHub release
+      contents: write # create the release tag and GitHub release
     steps:
-      # persist-credentials is intentionally left at its default (true) here:
-      # the "Commit version bump" step runs `git push` to publish the version
-      # bump and needs the token wired into the checkout.
-      #
-      # RELEASE_TOKEN is a fine-grained PAT owned by a repo admin (Contents:
-      # write, scoped to this repo). The default GITHUB_TOKEN acts as
-      # github-actions[bot], which is NOT an admin and so cannot bypass branch
-      # protection; pushing with an admin PAT lets the [skip ci] version-bump
-      # commit through the required "Verify PR checklist" check on main, given
-      # that "Do not allow bypassing the above settings" is unchecked on the
-      # main rule (admins may bypass). No PR/check is forged.
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
-          token: ${{ secrets.RELEASE_TOKEN }}
-          persist-credentials: true
-
-      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-
-      # Re-apply the resolved version to both package.json files (kept in
-      # lockstep) and commit it. Deterministic: the version was decided in
-      # prepare-release.
-      - name: Bump version
-        env:
-          VERSION: ${{ needs.prepare-release.outputs.version }}
-        run: |
-          cd backend  && npm version "$VERSION" --no-git-tag-version --allow-same-version && cd ..
-          cd frontend && npm version "$VERSION" --no-git-tag-version --allow-same-version && cd ..
-
-      # Pushes the version bump directly to protected main. The push is
-      # authenticated with RELEASE_TOKEN (admin PAT, wired in via the checkout
-      # above), so it bypasses the required status check rather than forging one.
-      - name: Commit version bump
-        env:
-          VERSION: ${{ needs.prepare-release.outputs.version }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add backend/package.json backend/package-lock.json frontend/package.json frontend/package-lock.json
-          git commit -m "chore: bump version to ${VERSION} [skip ci]"
-          git pull --rebase
-          git push
+          ref: ${{ needs.prepare-release.outputs.git_sha }}
+          persist-credentials: false
 
       # Resolve the release notes body. Precedence: the `release_notes` input,
       # then a committed docs/release-notes/<version>.md, then GitHub's
@@ -1067,16 +996,19 @@ jobs:
 
       - name: Create GitHub release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare-release.outputs.version }}
+          GIT_SHA: ${{ needs.prepare-release.outputs.git_sha }}
           NOTES_PATH: ${{ steps.notes.outputs.path }}
         run: |
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f "ref=refs/tags/v${VERSION}" -f "sha=${GIT_SHA}"
           if [ -n "$NOTES_PATH" ]; then
-            gh release create "v${VERSION}" \
+            gh release create "v${VERSION}" --verify-tag --target "$GIT_SHA" \
               --title "v${VERSION}" \
               --notes-file "$NOTES_PATH"
           else
-            gh release create "v${VERSION}" \
+            gh release create "v${VERSION}" --verify-tag --target "$GIT_SHA" \
               --title "v${VERSION}" \
               --generate-notes
           fi

@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+const job = (name) => workflow.match(new RegExp(`^  ${name}:\\n((?:^(?: {4}.*|)?\\n)*)`, 'm'))?.[1] ?? '';
+const sha = '1'.repeat(40);
+
+function runStep(jobName, stepName, stubs, env) {
+  const script = job(jobName).match(new RegExp(`      - name: ${stepName}\\n[\\s\\S]*?        run: \\|\\n((?:          .*\\n)+)`))?.[1];
+  assert.ok(script, `Missing workflow step: ${stepName}`);
+  return spawnSync('bash', ['-ec', `${stubs}\n${script}`], {
+    env: { PATH: process.env.PATH, GITHUB_REPOSITORY: 'owner/artha', GIT_SHA: sha, ...env },
+    encoding: 'utf8',
+  });
+}
+
+test('release build and publish jobs check out the tested SHA without mutating source or pushing main', () => {
+  for (const name of ['build-and-push', 'release']) {
+    const steps = job(name);
+    assert.match(steps, /ref: \$\{\{ needs\.prepare-release\.outputs\.git_sha \}\}/);
+    assert.match(steps, /persist-credentials: false/);
+    assert.doesNotMatch(steps, /(?:RELEASE_TOKEN|npm version|git (?:commit|push|pull)|\[skip ci\])/);
+  }
+});
+
+test('publishing creates a tag for the tested SHA before releasing it, with or without custom notes', () => {
+  for (const notes of ['', '/tmp/release notes.md']) {
+    const result = runStep('release', 'Create GitHub release', 'gh() { printf "%s\\n" "$*"; }', { VERSION: '1.2.3', NOTES_PATH: notes });
+    assert.equal(result.status, 0, result.stderr);
+    const [tag, release] = result.stdout.trim().split('\n');
+    assert.equal(tag, `api --method POST repos/owner/artha/git/refs -f ref=refs/tags/v1.2.3 -f sha=${sha}`);
+    assert.ok(release.startsWith(`release create v1.2.3 --verify-tag --target ${sha} `));
+    assert.ok(release.endsWith(notes ? `--notes-file ${notes}` : '--generate-notes'));
+  }
+});
+
+test('cannot publish an existing tag if tag creation loses a race', () => {
+  const result = runStep('release', 'Create GitHub release', 'gh() { printf "%s\\n" "$1"; return 1; }', { VERSION: '1.2.3' });
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout.trim(), 'api');
+});
+
+test('version preflight accepts only matching committed versions', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'artha-release-step-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const output = join(dir, 'output');
+  const stubs = 'node() { case "$2" in *backend*) echo 1.2.3 ;; *) echo "${FRONTEND_VERSION:-1.2.3}" ;; esac; }';
+  const run = (env) => runStep('prepare-release', 'Resolve committed version', stubs, { GITHUB_OUTPUT: output, ...env });
+  const good = run({ EXPECTED_VERSION: '1.2.3' });
+  assert.equal(good.status, 0, good.stderr);
+  assert.equal(readFileSync(output, 'utf8'), 'version=1.2.3\n');
+  for (const env of [{ EXPECTED_VERSION: '1.2.4' }, { FRONTEND_VERSION: '1.2.4' }]) {
+    const refused = run(env);
+    assert.equal(refused.status, 1);
+    assert.equal(readFileSync(output, 'utf8'), 'version=1.2.3\n');
+  }
+});
+
+test('every image job attempt refuses a tagged version or lookup error before pushing', () => {
+  const steps = job('build-and-push');
+  assert.match(steps, /- name: Refuse a published version\n[\s\S]*- name: Build and push image\n/);
+  const run = (stub) => runStep('build-and-push', 'Refuse a published version', stub, { VERSION: '1.2.3' });
+  assert.equal(run('gh() { return 0; }').status, 0);
+  assert.equal(run('gh() { echo refs/tags/v1.2.3; }').status, 1);
+  assert.equal(run('gh() { return 1; }').status, 1);
+});
