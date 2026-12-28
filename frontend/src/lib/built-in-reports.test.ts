@@ -35,9 +35,18 @@ describe('builtInReportsApi', () => {
   });
 
   it('getMonthlySpendingTrend fetches with params', async () => {
-    vi.mocked(apiClient.get).mockResolvedValue({ data: { months: [] } });
+    vi.mocked(apiClient.get).mockResolvedValue({ data: { data: [], fxComplete: true } });
     await builtInReportsApi.getMonthlySpendingTrend(params);
     expect(apiClient.get).toHaveBeenCalledWith('/built-in-reports/monthly-spending-trend', { params });
+  });
+
+  it('getMonthlySpendingTrend withholds a partial FX trend', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: { data: [], fxComplete: false, missingRatePairs: ['USD->INR'] },
+    });
+    await expect(builtInReportsApi.getMonthlySpendingTrend(params)).rejects.toMatchObject({
+      missingRatePairs: ['USD->INR'],
+    });
   });
 
   it('getIncomeVsExpenses fetches with params', async () => {

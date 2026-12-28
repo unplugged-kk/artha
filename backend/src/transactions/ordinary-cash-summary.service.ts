@@ -10,7 +10,7 @@ import { getAllCategoryIdsWithChildren } from "../common/category-tree.util";
 import { applyInvestmentTransactionFilters, investmentLinkedSplitExclusion } from "../common/investment-filter.util";
 import { convertWithRateLookup } from "../common/currency-conversion.util";
 import { preferredCurrency } from "../common/default-currency.util";
-import { FxAggregate, combineFxStates, fxStatus } from "../common/fx-aggregate";
+import { FxAggregate, combineFxStates, fxStatus, type FxStatus } from "../common/fx-aggregate";
 import { roundMoney, sumMoney, toMoneyNumber } from "../common/round.util";
 import {
   buildTransactionSearchClause,
@@ -109,6 +109,33 @@ export interface OrdinaryCategoryBreakdownResult {
   totalSpending: number | null;
   unclassifiedCredits: number | null;
   ordinaryTransactionCount: number;
+  currency: string;
+  fxComplete: boolean;
+  missingCurrencies: string[];
+  missingRatePairs: string[];
+}
+
+export interface OrdinaryMonthlyCategoryItem {
+  categoryId: string | null;
+  categoryName: string;
+  color: string | null;
+  total: number | null;
+  fxComplete: boolean;
+  missingCurrencies: string[];
+  missingRatePairs: string[];
+}
+
+export interface OrdinaryMonthlyCategoryMonth {
+  month: string;
+  categories: OrdinaryMonthlyCategoryItem[];
+  totalSpending: number | null;
+  fxComplete: boolean;
+  missingCurrencies: string[];
+  missingRatePairs: string[];
+}
+
+export interface OrdinaryMonthlyCategoryResult {
+  data: OrdinaryMonthlyCategoryMonth[];
   currency: string;
   fxComplete: boolean;
   missingCurrencies: string[];
@@ -1071,6 +1098,185 @@ export class OrdinaryCashSummaryService {
         fxComplete: summary.fxComplete,
         missingCurrencies: summary.missingCurrencies,
         missingRatePairs: summary.missingRatePairs,
+      };
+    });
+  }
+
+  /**
+   * Signed category spending per month, computed before the display top-ten
+   * cap. Every expense category (including excess refunds) contributes to the
+   * month's total; missing FX withholds the affected category/month totals
+   * while keeping the complete ones rather than dropping rows.
+   */
+  async getOrdinaryMonthlyCategoryBreakdown(
+    userId: string,
+    filters: OrdinarySummaryFilters = {},
+  ): Promise<OrdinaryMonthlyCategoryResult> {
+    return withScopedDb(this.dataSource, async (manager) => {
+      const { displayCurrency, searchPrefs, resolvedCategoryFilter } =
+        await this.loadOrdinaryContext(manager, userId, filters);
+
+      if (resolvedCategoryFilter.impossible) {
+        return {
+          data: [],
+          currency: displayCurrency,
+          fxComplete: true,
+          missingCurrencies: [],
+          missingRatePairs: [],
+        };
+      }
+
+      const amountExpr = "COALESCE(splits.amount, transaction.amount)";
+      const categoryIdExpr = "COALESCE(splits.categoryId, transaction.categoryId)";
+      const isIncomeExpr =
+        "COALESCE(splitCategory.isIncome, txCategory.isIncome, false)";
+      const isUnclassifiedCreditExpr =
+        `CASE WHEN ${categoryIdExpr} IS NULL AND ${amountExpr} > 0 THEN 1 ELSE 0 END`;
+      const monthExpr = "TO_CHAR(transaction.transactionDate, 'YYYY-MM')";
+
+      const bucketQb = this.createBaseOrdinaryQuery(
+        manager,
+        userId,
+        filters,
+        searchPrefs,
+        resolvedCategoryFilter,
+      );
+      bucketQb
+        .select(monthExpr, "month")
+        .addSelect("transaction.currencyCode", "currency")
+        .addSelect(categoryIdExpr, "categoryId")
+        .addSelect(isIncomeExpr, "isIncome")
+        .addSelect(isUnclassifiedCreditExpr, "isUnclassifiedCredit")
+        .addSelect(`COALESCE(SUM(${amountExpr}), 0)`, "netAmount")
+        .groupBy(monthExpr)
+        .addGroupBy("transaction.currencyCode")
+        .addGroupBy(categoryIdExpr)
+        .addGroupBy(isIncomeExpr)
+        .addGroupBy(isUnclassifiedCreditExpr);
+
+      const [rows, categories, rateMap] = await Promise.all([
+        bucketQb.getRawMany<{
+          month: string;
+          currency: string;
+          categoryId: string | null;
+          isIncome: boolean | string | null;
+          isUnclassifiedCredit: number | string | null;
+          netAmount: number | string | null;
+        }>(),
+        manager.getRepository(Category).find({ where: { userId } }),
+        this.loadRateMap(),
+      ]);
+
+      const categoryMap = new Map(categories.map((c) => [c.id, c]));
+      const kindOf = (categoryId: string | null) => {
+        const category = categoryId ? categoryMap.get(categoryId) ?? null : null;
+        const parent = category?.parentId
+          ? categoryMap.get(category.parentId) ?? null
+          : null;
+        return {
+          key: parent?.id ?? category?.id ?? "__uncategorized__",
+          categoryId: parent?.id ?? category?.id ?? null,
+          categoryName: parent?.name ?? category?.name ?? "Uncategorized",
+          color: parent?.color ?? category?.color ?? null,
+        };
+      };
+      const monthBuckets = new Map<
+        string,
+        {
+          total: FxAggregate;
+          categories: Map<string, { agg: FxAggregate }>;
+        }
+      >();
+      const categoryMeta = new Map<
+        string,
+        { categoryId: string | null; categoryName: string; color: string | null }
+      >();
+
+      for (const row of rows) {
+        const isUnclassifiedCredit =
+          row.categoryId == null && Number(row.isUnclassifiedCredit) === 1;
+        if (isUnclassifiedCredit) continue;
+        const isIncome =
+          row.isIncome === true || row.isIncome === "true" || row.isIncome === "1";
+        if (isIncome) continue;
+
+        const meta = kindOf(row.categoryId);
+        categoryMeta.set(meta.key, meta);
+        let month = monthBuckets.get(row.month);
+        if (!month) {
+          month = { total: new FxAggregate(), categories: new Map() };
+          monthBuckets.set(row.month, month);
+        }
+        let category = month.categories.get(meta.key);
+        if (!category) {
+          category = { agg: new FxAggregate() };
+          month.categories.set(meta.key, category);
+        }
+        const currency = row.currency || displayCurrency;
+        const netSpend = roundMoney(-toMoneyNumber(row.netAmount));
+        const converted = convertWithRateLookup(
+          netSpend,
+          currency,
+          displayCurrency,
+          (from, to) => rateMap.get(`${from}->${to}`),
+        );
+        category.agg.add(converted, currency, displayCurrency);
+        month.total.add(converted, currency, displayCurrency);
+      }
+
+      const periodAggregates = new Map<string, FxAggregate>();
+      for (const month of monthBuckets.values()) {
+        for (const [key, category] of month.categories) {
+          const aggregate = periodAggregates.get(key);
+          if (aggregate) aggregate.merge(category.agg);
+          else {
+            const copy = new FxAggregate();
+            copy.merge(category.agg);
+            periodAggregates.set(key, copy);
+          }
+        }
+      }
+      const topCategories = [...periodAggregates.entries()]
+        .sort(([idA, a], [idB, b]) => {
+          if (a.total !== null && b.total !== null) return b.total - a.total;
+          if (a.total !== null) return -1;
+          if (b.total !== null) return 1;
+          return idA.localeCompare(idB);
+        })
+        .slice(0, 10)
+        .map(([key]) => key);
+
+      const monthStates: FxStatus[] = [];
+      const data: OrdinaryMonthlyCategoryMonth[] = [...monthBuckets.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([month, bucket]) => {
+          const totalState = fxStatus(bucket.total);
+          monthStates.push(totalState);
+          return {
+            month,
+            categories: topCategories.map((key) => {
+              const entry = bucket.categories.get(key);
+              const status = fxStatus(entry?.agg ?? new FxAggregate());
+              const meta = categoryMeta.get(key)!;
+              return {
+                ...meta,
+                total: status.fxComplete
+                  ? roundMoney(entry?.agg.total ?? 0)
+                  : null,
+                ...status,
+              };
+            }),
+            totalSpending: totalState.fxComplete
+              ? roundMoney(bucket.total.total ?? 0)
+              : null,
+            ...totalState,
+          };
+        });
+      const state = combineFxStates(monthStates);
+      return {
+        data,
+        currency: displayCurrency,
+        ...state,
       };
     });
   }

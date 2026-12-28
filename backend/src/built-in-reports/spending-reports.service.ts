@@ -408,6 +408,26 @@ export class SpendingReportsService {
     startDate: string | undefined,
     endDate: string,
   ): Promise<MonthlySpendingTrendResponse> {
+    if (this.ordinaryCashSummaryService) {
+      const result =
+        await this.ordinaryCashSummaryService.getOrdinaryMonthlyCategoryBreakdown(
+          userId,
+          { startDate, endDate },
+        );
+      return {
+        data: result.data.map((month) => ({
+          ...month,
+          categories: month.categories.map((category) => ({
+            ...category,
+          })),
+        })),
+        currency: result.currency,
+        fxComplete: result.fxComplete,
+        missingCurrencies: result.missingCurrencies,
+        missingRatePairs: result.missingRatePairs,
+      };
+    }
+
     const defaultCurrency =
       await this.currencyService.getDefaultCurrency(userId);
     const rateMap = await this.currencyService.buildRateMap(defaultCurrency);
@@ -557,12 +577,15 @@ export class SpendingReportsService {
           },
         );
 
-        const totalSpending = sumMoney(categories.map((cat) => cat.total));
+        const categoryTotals = categories.map((cat) => cat.total);
+        const totalSpending = categoryTotals.some((total) => total === null)
+          ? null
+          : sumMoney(categoryTotals.filter((total): total is number => total !== null));
 
         return {
           month,
           categories,
-          totalSpending: roundMoney(totalSpending),
+          totalSpending: totalSpending === null ? null : roundMoney(totalSpending),
         };
       });
 

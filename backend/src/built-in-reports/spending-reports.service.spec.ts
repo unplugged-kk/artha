@@ -1047,6 +1047,61 @@ describe("SpendingReportsService", () => {
       });
     });
 
+    it("uses shared ordinary monthly totals and withholds incomplete FX", async () => {
+      const ordinary = {
+        getOrdinaryMonthlyCategoryBreakdown: jest.fn().mockResolvedValue({
+          data: [
+            {
+              month: "2025-01",
+              categories: [
+                {
+                  categoryId: "cat-parent",
+                  categoryName: "Food",
+                  color: null,
+                  total: null,
+                  fxComplete: false,
+                  missingCurrencies: ["USD"],
+                  missingRatePairs: ["USD->INR"],
+                },
+              ],
+              totalSpending: null,
+              fxComplete: false,
+              missingCurrencies: ["USD"],
+              missingRatePairs: ["USD->INR"],
+            },
+          ],
+          currency: "INR",
+          fxComplete: false,
+          missingCurrencies: ["USD"],
+          missingRatePairs: ["USD->INR"],
+        }),
+      };
+      const withOrdinary = new SpendingReportsService(
+        scopedDataSource as never,
+        {} as ReportCurrencyService,
+        ordinary as never,
+      );
+
+      const result = await withOrdinary.getMonthlySpendingTrend(
+        mockUserId,
+        "2025-01-01",
+        "2025-01-31",
+      );
+
+      expect(ordinary.getOrdinaryMonthlyCategoryBreakdown).toHaveBeenCalledWith(
+        mockUserId,
+        { startDate: "2025-01-01", endDate: "2025-01-31" },
+      );
+      expect(scopedManager.query).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        data: [{ month: "2025-01", totalSpending: null }],
+        fxComplete: false,
+        missingCurrencies: ["USD"],
+        missingRatePairs: ["USD->INR"],
+        currency: "INR",
+      });
+    });
+
     it("filters out the asset value change category in the SQL query", async () => {
       scopedManager.query.mockResolvedValue([]);
       categoriesRepository.find.mockResolvedValue([]);

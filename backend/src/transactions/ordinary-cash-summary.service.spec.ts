@@ -502,6 +502,94 @@ describe("OrdinaryCashSummaryService", () => {
     expect(result.fxComplete).toBe(true);
   });
 
+  it("keeps signed category net spending in the monthly total before the top-ten cap", async () => {
+    const categories = Array.from({ length: 11 }, (_, index) => ({
+      id: `cat-${index}`,
+      parentId: null,
+      name: `Category ${index}`,
+      color: null,
+    }));
+    categories.push({ id: "cat-refund", parentId: null, name: "Refunds", color: null });
+    catRepoMock.find.mockResolvedValue(categories);
+    const qb = createMockSelectQb([
+      ...categories.slice(0, 11).map((category) => ({
+        month: "2025-01",
+        currency: "INR",
+        categoryId: category.id,
+        isIncome: false,
+        isUnclassifiedCredit: 0,
+        netAmount: "-10.0000",
+      })),
+      {
+        month: "2025-01",
+        currency: "INR",
+        categoryId: "cat-refund",
+        isIncome: false,
+        isUnclassifiedCredit: 0,
+        netAmount: "30.0000",
+      },
+    ]);
+    txRepoMock.createQueryBuilder.mockReturnValueOnce(qb);
+
+    const result = await service.getOrdinaryMonthlyCategoryBreakdown("user-1", {
+      startDate: "2025-01-01",
+      endDate: "2025-01-31",
+    });
+
+    expect(result.fxComplete).toBe(true);
+    expect(result.data).toHaveLength(1);
+    expect(result.data[0].categories).toHaveLength(10);
+    expect(result.data[0].totalSpending).toBe(80);
+    expect(
+      result.data[0].categories.reduce((sum, category) => sum + (category.total ?? 0), 0),
+    ).toBe(100);
+  });
+
+  it("withholds only the month and category with a missing FX rate", async () => {
+    catRepoMock.find.mockResolvedValue([
+      { id: "cat-a", parentId: null, name: "Category A", color: null },
+    ]);
+    const qb = createMockSelectQb([
+      {
+        month: "2025-01",
+        currency: "INR",
+        categoryId: "cat-a",
+        isIncome: false,
+        isUnclassifiedCredit: 0,
+        netAmount: "-100.0000",
+      },
+      {
+        month: "2025-01",
+        currency: "USD",
+        categoryId: "cat-a",
+        isIncome: false,
+        isUnclassifiedCredit: 0,
+        netAmount: "-10.0000",
+      },
+      {
+        month: "2025-02",
+        currency: "INR",
+        categoryId: "cat-a",
+        isIncome: false,
+        isUnclassifiedCredit: 0,
+        netAmount: "-20.0000",
+      },
+    ]);
+    txRepoMock.createQueryBuilder.mockReturnValueOnce(qb);
+
+    const result = await service.getOrdinaryMonthlyCategoryBreakdown("user-1", {
+      startDate: "2025-01-01",
+      endDate: "2025-02-28",
+    });
+
+    expect(result.fxComplete).toBe(false);
+    expect(result.missingRatePairs).toEqual(["USD->INR"]);
+    expect(result.data[0].totalSpending).toBeNull();
+    expect(result.data[0].categories[0].total).toBeNull();
+    expect(result.data[1].totalSpending).toBe(20);
+    expect(result.data[1].categories[0].total).toBe(20);
+  });
+
   it("expands descendant category IDs and allows uncategorized + regular category filters", async () => {
     catRepoMock.find.mockResolvedValue([
       { id: "cat-parent", parentId: null },

@@ -557,6 +557,103 @@ describe("OrdinaryCashSummaryService (PG integration contract)", () => {
     expect(other?.lastTransactionDate).toBeNull();
   });
 
+  it("PG-TREND-FX: computes signed monthly category totals before display filtering and withholds only incomplete months", async () => {
+    await insertTransaction({
+      accountId: bankAccountId,
+      categoryId: groceriesCatId,
+      amount: -100,
+      transactionDate: "2026-01-10",
+    });
+    await insertTransaction({
+      accountId: bankAccountId,
+      categoryId: diningCatId,
+      amount: -50,
+      transactionDate: "2026-01-11",
+    });
+    await insertTransaction({
+      accountId: bankAccountId,
+      categoryId: diningCatId,
+      amount: 80,
+      transactionDate: "2026-01-12",
+    });
+    await insertTransaction({
+      accountId: bankAccountId,
+      categoryId: salaryCatId,
+      amount: 1000,
+      transactionDate: "2026-01-13",
+    });
+    await insertTransaction({
+      accountId: bankAccountId,
+      categoryId: null,
+      amount: 20,
+      transactionDate: "2026-01-14",
+    });
+    await insertTransaction({
+      accountId: bankUsdAccountId,
+      categoryId: travelCatId,
+      currencyCode: "USD",
+      amount: -10,
+      transactionDate: "2026-01-15",
+    });
+    await insertTransaction({
+      accountId: bankAccountId,
+      categoryId: groceriesCatId,
+      amount: -20,
+      transactionDate: "2026-02-10",
+    });
+
+    const incomplete = await withUserContext(userId, () =>
+      service.getOrdinaryMonthlyCategoryBreakdown(userId, {
+        startDate: "2026-01-01",
+        endDate: "2026-02-28",
+      }),
+    );
+    expect(incomplete.fxComplete).toBe(false);
+    expect(incomplete.missingCurrencies).toEqual(["USD"]);
+    expect(incomplete.missingRatePairs).toEqual(["USD->INR"]);
+    expect(incomplete.data.map((month) => month.month)).toEqual([
+      "2026-01",
+      "2026-02",
+    ]);
+    expect(incomplete.data[0].totalSpending).toBeNull();
+    const januaryTravel = incomplete.data[0].categories.find(
+      (category) => category.categoryId === travelCatId,
+    );
+    expect(januaryTravel?.total).toBeNull();
+    expect(incomplete.data[1].totalSpending).toBe(20);
+    expect(
+      incomplete.data.every((month) =>
+        month.categories.every(
+          (category) => category.categoryId !== salaryCatId,
+        ),
+      ),
+    ).toBe(true);
+
+    const rateRepo = dataSource.getRepository(ExchangeRate);
+    await rateRepo.save(
+      rateRepo.create({
+        fromCurrency: "USD",
+        toCurrency: "INR",
+        rate: 85,
+        rateDate: new Date("2026-02-10"),
+        source: "test",
+      }),
+    );
+    const complete = await withUserContext(userId, () =>
+      service.getOrdinaryMonthlyCategoryBreakdown(userId, {
+        startDate: "2026-01-01",
+        endDate: "2026-02-28",
+      }),
+    );
+    expect(complete.fxComplete).toBe(true);
+    expect(complete.data[0].totalSpending).toBe(920);
+    expect(
+      complete.data[0].categories.find(
+        (category) => category.categoryId === diningCatId,
+      )?.total,
+    ).toBe(-30);
+  });
+
   it("PG-FX-01: keeps native byCurrency and nulls converted scalars when FX rate is missing, then converts when rate is present", async () => {
     await insertTransaction({
       accountId: bankAccountId,
