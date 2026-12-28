@@ -54,11 +54,14 @@ export async function loginUser(
   if (!new URL(page.url()).pathname.startsWith('/login')) {
     await page.goto('/login');
   }
-  await page.waitForURL(/\/login/, { timeout: 15000 });
+  // Poll the committed URL rather than waiting on a navigation event: the
+  // logout flow can issue a second redirect to the same page, which Firefox
+  // aborts as NS_BINDING_ABORTED even though the browser reaches /login.
+  await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
   await page.getByLabel(/email/i).fill(email);
   await page.getByLabel(/password/i).fill(password);
   await page.getByRole('button', { name: /sign in/i }).click();
-  await page.waitForURL(/\/dashboard/, { timeout: 15000 });
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 15000 });
 }
 
 export async function logout(page: Page) {
@@ -68,5 +71,5 @@ export async function logout(page: Page) {
   // click, and leave waitForURL with no navigation to wait for.
   await page.goto('/settings');
   await page.getByRole('button', { name: /log\s?out|sign\s?out/i }).first().click();
-  await page.waitForURL(/\/login/, { timeout: 10000 });
+  await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
 }

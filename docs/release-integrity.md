@@ -114,26 +114,19 @@ published image is therefore provably built from the revision the
 `needs:`-listed gates tested. This is the pattern to copy whenever an artifact
 must be tied to a verified revision.
 
-**Current state -- the git half is not.** The `release` job checks out with an
-admin PAT and then:
-
-```yaml
-git commit -m "chore: bump version to ${VERSION} [skip ci]"
-git pull --rebase
-git push
-```
-
-That creates a new commit, pushes it to protected `main` past branch
-protection, and nothing re-runs the gate on it. `gh release create "v${VERSION}"`
-then runs with no `--target`, so the tag resolves to the default branch tip --
-the bump commit, not the tested-and-imaged revision. The result is a split
-identity: the image points at the verified revision, the tag and the branch head
-point at an unverified one.
-
-The `git pull --rebase` widens this. If `main` moved during the release, the
-bump commit is rebased onto whatever arrived, and the pushed head then contains
-changes that were never part of any release gate -- with `[skip ci]` suppressing
-the push-triggered run that would have caught them.
+The image build and release notes jobs both check out that same SHA, and the
+release job creates the tag explicitly at that SHA via the Git refs API. The
+create-only operation refuses an existing tag. `gh release create --verify-tag`
+requires the tag and carries the same explicit target if GitHub needs to
+create it. Each image job checks for a published version before pushing,
+including on failed-job reruns that reuse preparation results. The release job
+checks both versioned registry tags against the scanned digests, including when
+a release-only rerun reuses successful image jobs. Separate tag edit permissions
+on the hosting service are outside this workflow. A release
+version is committed through a normal PR, so neither publisher mutates the
+source tree or pushes a commit after the gates pass.
+`scripts/release-provenance.test.mjs` executes the publishing step against a
+stubbed CLI and checks that source checkout and tag creation use the same SHA.
 
 ## 3. Bypass is a recovery procedure, not a release step
 
@@ -148,24 +141,11 @@ on every release means the protected branch is unprotected for the one class of
 commit that reaches it most predictably.
 ```
 
-**Current state:** the bypass is by design and documented in the workflow
-itself. `ci.yml` explains that `RELEASE_TOKEN` is an admin-owned fine-grained
-PAT used because the default `GITHUB_TOKEN` acts as a non-admin bot that cannot
-bypass protection, and that this "lets the `[skip ci]` version-bump commit
-through the required 'Verify PR checklist' check on main". The workflow is
-candid that it bypasses rather than forges a check, which is the honest
-framing -- but the bypass is on the standard path, not an exception.
-
-There is a second-order effect worth naming. `pr-checklist.yml` carries a
-`push: branches: [main]` trigger whose stated purpose is to satisfy the required
-check for commits the release job pushes. `[skip ci]` on the bump commit
-suppresses push-triggered runs, so the trigger added to cover this case cannot
-fire for it. The push succeeds regardless, via the PAT -- which is why the
-contradiction has been invisible.
-
-The fix direction REL-006 implies is a release-PR flow: the bump lands through
-the same gate every other change does, and no standing bypass credential is
-needed. Short of that, REL-004's proof is the minimum.
+**Current state in the publishing workflow:** version changes land through a
+normal PR. The release job uses the job-scoped GitHub token for the tag and
+release, with checkout credentials disabled. There is no admin PAT or branch
+push in the release path. This does not establish the repository's external
+branch-protection settings (REL-007).
 
 ## 4. Required checks are policy, and policy belongs in the repository
 
@@ -227,10 +207,10 @@ fail, not when a document describes it.
 | --- | --- | --- |
 | REL-001 no blanket pass-with-no-tests | **enforced** | `backend/src/common/jest-config.guard.spec.ts` scans every tracked manifest, runner config, workflow, shell script and Dockerfile, in every spelling |
 | REL-002 mandatory suites asserted by name | **not enforced** | no inventory step precedes the runner |
-| REL-003 one revision across tag, image, gate | **partially enforced** | image bound to tested SHA; release tag resolves to the untested bump commit |
-| REL-004 post-gate commit proven or verified | **not enforced** | nothing checks the bump commit's parent or diff scope |
-| REL-005 no `[skip ci]` without that proof | **not enforced** | bump commit carries `[skip ci]` |
-| REL-006 bypass is exceptional | **not enforced** | admin PAT bypass is the standard release path |
+| REL-003 one revision across tag, image, gate | **enforced in release workflow** | explicit checkout and create-only tag use the gated SHA |
+| REL-004 post-gate commit proven or verified | **enforced in release workflow** | no post-gate commit; version bump goes through a normal PR |
+| REL-005 no `[skip ci]` without that proof | **enforced in release workflow** | no post-gate commit |
+| REL-006 bypass is exceptional | **enforced in release workflow** | no branch push or admin token in release jobs; external settings are not verified |
 | REL-007 protection policy in-repo | **not enforced** | no settings.yml or ruleset export exists |
 
 ## 7. Definition of done for a change to the release path
