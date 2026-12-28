@@ -631,8 +631,8 @@ jobs:
           # 45093073db7d96d61cd30bceb943f63f_0 - Observable timing discrepancy [CWE-208] comparing .mny error codes - review-by: 2026-10-30
           # 45093073db7d96d61cd30bceb943f63f_1 - Observable timing discrepancy [CWE-208] comparing .mny error codes - review-by: 2026-10-30
           # 45093073db7d96d61cd30bceb943f63f_2 - Observable timing discrepancy [CWE-208] comparing .mny error codes - review-by: 2026-10-30
-          # The one below is in backend/src/auth/auth.controller.ts, the OIDC callback's
-          # re-authentication branch. The redirect TARGET is `FRONTEND_URL` from config, not
+          # The exceptions below are in backend/src/auth/auth.controller.ts, the OIDC
+          # callback's re-authentication branches. The redirect TARGET is `FRONTEND_URL` from config, not
           # request input -- the four sibling redirects in the same handler build the same
           # base and are not flagged. What Bearer traces here is the cookie-derived
           # re-auth purpose and the minted artifact reaching the URL as *parameters*: the
@@ -642,6 +642,10 @@ jobs:
           # controllable destination, which this is not. Covered by oidc-reauth.service.spec.ts
           # and the callback cases in auth.controller.spec.ts.
           # b7502b6ea7c0a272ab08099b55d0392c_0 - Unsanitized user input in redirect [CWE-601], config-supplied target - review-by: 2026-11-06
+          # b7502b6ea7c0a272ab08099b55d0392c_1 - Unsanitized user input in redirect [CWE-601], config-supplied target - review-by: 2027-01-28
+          # The comparison below is a parameterized set_config call in the synthetic role verifier;
+          # tenantId is passed as a bind parameter, never interpolated into SQL.
+          # 0eec3ba36db7e9df080adafdc18ec24d_0 - Parameterized PostgreSQL set_config call [CWE-89] - review-by: 2027-01-28
           # The exception below is one of the backup module's attachment-integrity
           # checks. The compared value is a SHA-256 digest already stored in
           # transaction_attachments, recomputed from bytes the caller already has in
@@ -728,7 +732,7 @@ jobs:
           # 90164c3bcd08be383cb8a7c705e04237_3 - Node fetch rehearsal client flagged as Express default session config [CWE-693] - review-by: 2027-01-28
           # 90164c3bcd08be383cb8a7c705e04237_4 - Node fetch rehearsal client flagged as Express default session config [CWE-693] - review-by: 2027-01-28
           # 90164c3bcd08be383cb8a7c705e04237_5 - Node fetch rehearsal client flagged as Express default session config [CWE-693] - review-by: 2027-01-28
-          exclude-fingerprint: "df1db3090cab23fd55c9a22789aa6b2f_0,9a51af5fd92c92c4c022addd331ee9c6_0,8145f16fcf77da087020769e5609a11b_0,b04cb91b90deb5e16504baa7ab95f678_0,b04cb91b90deb5e16504baa7ab95f678_1,b6c4552155ecc9b65a9205911f502bf1_0,b6c4552155ecc9b65a9205911f502bf1_1,b6c4552155ecc9b65a9205911f502bf1_2,b6c4552155ecc9b65a9205911f502bf1_3,c055716bae113b20589f9ea5c5963e65_0,f9b26e7d59d0f577ff9a0e93ea4f7b7c_0,f9b26e7d59d0f577ff9a0e93ea4f7b7c_1,f6196720ad017b3d11d24487792c1479_0,45093073db7d96d61cd30bceb943f63f_0,45093073db7d96d61cd30bceb943f63f_1,45093073db7d96d61cd30bceb943f63f_2,b7502b6ea7c0a272ab08099b55d0392c_0,0ff64c8083ce01b1e8c867832c0dff85_0,1f87dd3b3950178c2eac383cfcead816_0,e717be7fe9c133adba7d48ccb371c6ba_0,173289a7a56f6f6b27dc2314746e9451_0,242a05abd45296bc2ba6d9174dc6f3dd_0,90aa4e42622acc64795b7d291a5d74f9_0,42b1a782e9498d534605bbb8addcfc25_0,42b1a782e9498d534605bbb8addcfc25_1,dafd89e4271e5760a207dfe3ab0f7365_0,f027fe757ee7a88acc39688040396c15_0,90164c3bcd08be383cb8a7c705e04237_0,90164c3bcd08be383cb8a7c705e04237_1,90164c3bcd08be383cb8a7c705e04237_2,90164c3bcd08be383cb8a7c705e04237_3,90164c3bcd08be383cb8a7c705e04237_4,90164c3bcd08be383cb8a7c705e04237_5"
+          exclude-fingerprint: "df1db3090cab23fd55c9a22789aa6b2f_0,9a51af5fd92c92c4c022addd331ee9c6_0,8145f16fcf77da087020769e5609a11b_0,b04cb91b90deb5e16504baa7ab95f678_0,b04cb91b90deb5e16504baa7ab95f678_1,b6c4552155ecc9b65a9205911f502bf1_0,b6c4552155ecc9b65a9205911f502bf1_1,b6c4552155ecc9b65a9205911f502bf1_2,b6c4552155ecc9b65a9205911f502bf1_3,c055716bae113b20589f9ea5c5963e65_0,f9b26e7d59d0f577ff9a0e93ea4f7b7c_0,f9b26e7d59d0f577ff9a0e93ea4f7b7c_1,f6196720ad017b3d11d24487792c1479_0,45093073db7d96d61cd30bceb943f63f_0,45093073db7d96d61cd30bceb943f63f_1,45093073db7d96d61cd30bceb943f63f_2,b7502b6ea7c0a272ab08099b55d0392c_0,b7502b6ea7c0a272ab08099b55d0392c_1,0eec3ba36db7e9df080adafdc18ec24d_0,0ff64c8083ce01b1e8c867832c0dff85_0,1f87dd3b3950178c2eac383cfcead816_0,e717be7fe9c133adba7d48ccb371c6ba_0,173289a7a56f6f6b27dc2314746e9451_0,242a05abd45296bc2ba6d9174dc6f3dd_0,90aa4e42622acc64795b7d291a5d74f9_0,42b1a782e9498d534605bbb8addcfc25_0,42b1a782e9498d534605bbb8addcfc25_1,dafd89e4271e5760a207dfe3ab0f7365_0,f027fe757ee7a88acc39688040396c15_0,90164c3bcd08be383cb8a7c705e04237_0,90164c3bcd08be383cb8a7c705e04237_1,90164c3bcd08be383cb8a7c705e04237_2,90164c3bcd08be383cb8a7c705e04237_3,90164c3bcd08be383cb8a7c705e04237_4,90164c3bcd08be383cb8a7c705e04237_5"
 
   # Resolve the release version and shared build metadata ONCE, so the parallel
   # backend/frontend build jobs below stamp identical version/date/sha values.

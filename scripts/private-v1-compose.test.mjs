@@ -1,20 +1,22 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const image = (name) => `example.invalid/${name}@sha256:${'1'.repeat(64)}`;
+const placeholder = () => randomBytes(24).toString('hex');
 const dummy = {
   PATH: process.env.PATH,
   ARTHA_POSTGRES_IMAGE: image('postgres'),
   ARTHA_BACKEND_IMAGE: image('backend'),
   ARTHA_FRONTEND_IMAGE: image('frontend'),
   ARTHA_TUNNEL_IMAGE: image('tunnel'),
-  POSTGRES_DB: 'private_synthetic', POSTGRES_USER: 'bootstrap', POSTGRES_PASSWORD: 'unused-bootstrap',
-  DATABASE_APP_USER: 'restricted', DATABASE_APP_PASSWORD: 'unused-restricted',
-  PUBLIC_APP_URL: 'https://artha.example.invalid', CLOUDFLARE_TUNNEL_TOKEN: 'unused-tunnel',
-  JWT_SECRET: 'unused-session', ENCRYPTION_KEY: 'unused-encryption', MSN_API_KEY: '',
+  POSTGRES_DB: 'private_synthetic', POSTGRES_USER: 'bootstrap', POSTGRES_PASSWORD: placeholder(),
+  DATABASE_APP_USER: 'restricted', DATABASE_APP_PASSWORD: placeholder(),
+  PUBLIC_APP_URL: 'https://artha.example.invalid', CLOUDFLARE_TUNNEL_TOKEN: placeholder(),
+  JWT_SECRET: placeholder(), ENCRYPTION_KEY: placeholder(), MSN_API_KEY: '',
   BACKUP_HOST_DIR: '/unused-synthetic/backups', ATTACHMENT_HOST_DIR: '/unused-synthetic/attachments',
 };
 const args = ['compose', '--env-file', '/dev/null', '-f', 'docker-compose.prod.yml', '-f', 'docker-compose.cloudflare.yml', '-f', 'docker-compose.private-v1.yml', 'config', '--format', 'json'];
@@ -42,7 +44,7 @@ test('private stack has no host ports and isolates PostgreSQL from edge services
 test('migration owns bootstrap credentials; runtime starts only after migration succeeds', () => {
   const { services: { backend, migrate } } = render();
   assert.equal(migrate.environment.DATABASE_USER, 'bootstrap');
-  assert.equal(migrate.environment.DATABASE_PASSWORD, 'unused-bootstrap');
+  assert.equal(migrate.environment.DATABASE_PASSWORD, dummy.POSTGRES_PASSWORD);
   assert.equal(backend.environment.DATABASE_USER, undefined);
   assert.equal(backend.environment.DATABASE_PASSWORD, undefined);
   assert.equal(backend.environment.DATABASE_APP_USER, 'restricted');

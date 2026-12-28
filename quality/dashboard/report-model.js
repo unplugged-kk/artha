@@ -410,8 +410,28 @@
     return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
   }
 
+  function createElementFor(doc, tag) {
+    switch (tag) {
+      case 'dd': return doc.createElement('dd');
+      case 'div': return doc.createElement('div');
+      case 'dl': return doc.createElement('dl');
+      case 'dt': return doc.createElement('dt');
+      case 'h1': return doc.createElement('h1');
+      case 'h2': return doc.createElement('h2');
+      case 'li': return doc.createElement('li');
+      case 'p': return doc.createElement('p');
+      case 'section': return doc.createElement('section');
+      case 'table': return doc.createElement('table');
+      case 'td': return doc.createElement('td');
+      case 'th': return doc.createElement('th');
+      case 'tr': return doc.createElement('tr');
+      case 'ul': return doc.createElement('ul');
+      default: throw new Error(`Unsupported report element: ${tag}`);
+    }
+  }
+
   function el(doc, tag, className, text) {
-    const node = doc.createElement(tag);
+    const node = createElementFor(doc, tag);
     if (className) node.className = className;
     if (text !== undefined) node.textContent = String(text);
     return node;
