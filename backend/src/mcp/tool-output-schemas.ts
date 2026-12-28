@@ -123,16 +123,7 @@ export const listTransactionsOutput = toolOutput({
   fxComplete: bool.optional(),
   missingCurrencies: z.array(str).optional(),
   missingRatePairs: z.array(str).optional(),
-  convertedTotals: looseObject({
-    currency: str,
-    ordinaryIncome: num,
-    ordinaryExpenses: num,
-    netOrdinaryCashFlow: num,
-    unclassifiedCredits: num,
-    grossMovement: num.optional(),
-  })
-    .nullable()
-    .optional(),
+  convertedTotals: looseObject({}).nullable().optional(),
   byCurrency: z.record(z.string(), looseObject({})).optional(),
   groupedBy: strNull.optional(),
   breakdown: z.unknown().optional(),

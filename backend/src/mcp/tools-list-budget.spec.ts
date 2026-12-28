@@ -26,11 +26,10 @@ import { McpServerService } from "./mcp-server.service";
 // the measurement rather than banking the slack.
 const TOOL_BYTE_BUDGET: Record<string, number> = {
   list_accounts: 2050,
-  // Raised for the ordinary-summary contract: the additive `unclassifiedCredits`
-  // and FX-completeness fields (`fxComplete`, `missingCurrencies`,
-  // `missingRatePairs`) are required in the tool output schema, and the whole
-  // payload still sits inside TOTAL_BYTE_BUDGET.
-  list_transactions: 3670,
+  // Raised 3670 -> 3760 for the additive `convertedTotals` object-or-null
+  // contract; measured 3757 bytes with a compact loose-object declaration.
+  // The whole payload still sits inside TOTAL_BYTE_BUDGET.
+  list_transactions: 3760,
   compare_periods: 2005,
   manage_transactions: 5950,
   list_categories: 1200,
