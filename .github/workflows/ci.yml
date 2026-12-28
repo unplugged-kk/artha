@@ -38,6 +38,11 @@ concurrency:
 permissions:
   contents: read
 
+# Period calculations are deliberately UTC in CI, and the golden financial
+# fixture fails fast unless TZ names that timezone explicitly.
+env:
+  TZ: UTC
+
 jobs:
   backend-lint:
     name: Backend Lint & Type Check
