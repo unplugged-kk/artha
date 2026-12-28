@@ -11,6 +11,10 @@ integration, e2e, audits, scans) passes. When it runs it:
 3. Creates the `v<version>` tag at that exact commit and publishes the GitHub
    Release using the notes resolution below. It neither writes to `main` nor
    needs a branch-protection bypass token.
+4. Promotes the two scanned digests to `:latest` only after release publication.
+   In `unplugged-kk/artha`, the separate fork workflow publishes `:fork-main`
+   and other `fork-` prefixed tags, not release tags. Deployment should still
+   pin both images by digest: OCI registries update one tag at a time.
 
 ## Cutting a release
 
@@ -29,7 +33,9 @@ nor a failed-job rerun will complete publication: the tag already exists.
 Verify the tag's SHA and both scanned image digests from the failed run, then
 create just the GitHub Release against the existing tag using `gh release
 create <tag> --verify-tag --target <verified-sha>` with reviewed notes. Do not
-move the tag or republish mismatched images.
+move the tag or republish mismatched images. If only the `:latest` promotion
+fails, retry the failed promotion job; it skips a release that GitHub no longer
+reports as latest.
 
 ## Release notes
 

@@ -9,8 +9,8 @@ const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta
 const job = (name) => workflow.match(new RegExp(`^  ${name}:\\n((?:^(?: {4}.*|)?\\n)*)`, 'm'))?.[1] ?? '';
 const sha = '1'.repeat(40);
 
-function runStep(jobName, stepName, stubs, env) {
-  const script = job(jobName).match(new RegExp(`      - name: ${stepName}\\n[\\s\\S]*?        run: \\|\\n((?:          .*\\n)+)`))?.[1];
+function runStep(jobName, stepName, stubs, env, source = workflow) {
+  const script = (source === workflow ? job(jobName) : source).match(new RegExp(`      - name: ${stepName}\\n[\\s\\S]*?        run: \\|\\n((?:          .*\\n|\\n)+)`))?.[1];
   assert.ok(script, `Missing workflow step: ${stepName}`);
   return spawnSync('bash', ['-ec', `${stubs}\n${script}`], {
     env: { PATH: process.env.PATH, GITHUB_REPOSITORY: 'owner/artha', GIT_SHA: sha, ...env },
@@ -90,4 +90,41 @@ test('a release-only rerun checks both versioned tags against the original scann
   assert.equal(run({ PUBLISHED_BACKEND: frontend }).status, 1);
   assert.equal(run({ PUBLISHED_FRONTEND: backend }).status, 1);
   assert.equal(run({ FRONTEND_DIGEST: '' }).status, 1);
+});
+
+test('only the completed release promotes latest, using both scanned digests', () => {
+  const build = job('build-and-push');
+  assert.doesNotMatch(build, /:latest/);
+  assert.match(build, /Upload Trivy SARIF\n        if: always\(\)\n        continue-on-error: true/);
+  assert.match(build, /Fail on critical CVEs\n        uses:[\s\S]*?exit-code: '1'/);
+  assert.match(job('promote-latest'), /needs: \[prepare-release, build-and-push, release\]/);
+  const backend = `sha256:${'1'.repeat(64)}`;
+  const frontend = `sha256:${'2'.repeat(64)}`;
+  const run = (env) => runStep('promote-latest', 'Promote scanned digests to latest', `
+    gh() { echo "$LATEST"; }
+    docker() { printf '%s\\n' "$*"; }
+  `, { VERSION: '1.2.3', LATEST: 'v1.2.3', BACKEND_DIGEST: backend, FRONTEND_DIGEST: frontend, ...env });
+  const current = run({});
+  assert.equal(current.status, 0, current.stderr);
+  assert.deepEqual(current.stdout.trim().split('\n'), [
+    `buildx imagetools create --tag ghcr.io/unplugged-kk/artha-backend:latest ghcr.io/unplugged-kk/artha-backend@${backend}`,
+    `buildx imagetools create --tag ghcr.io/unplugged-kk/artha-frontend:latest ghcr.io/unplugged-kk/artha-frontend@${frontend}`,
+  ]);
+  assert.doesNotMatch(run({ LATEST: 'v1.2.4' }).stdout, /buildx/);
+  assert.equal(run({ FRONTEND_DIGEST: '' }).status, 1);
+});
+
+test('fork image builds cannot write release tags in the Artha repository', () => {
+  const source = readFileSync(new URL('../.github/workflows/fork-images.yml', import.meta.url), 'utf8');
+  const stubs = 'git() { echo abc123; }; export GITHUB_OUTPUT=/dev/null';
+  const run = (repository, ref) => runStep('build-and-push', 'Resolve tags and build metadata', stubs, {
+    REPOSITORY: repository, OWNER_LC: repository.split('/')[0], IMAGE_NAME: 'backend', REF_NAME: ref, DEFAULT_BRANCH: 'main',
+  }, source);
+  for (const ref of ['main', 'latest', '1.2.3']) {
+    const result = run('unplugged-kk/artha', ref);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, new RegExp(`artha-backend:fork-${ref.replaceAll('.', '\\.')}\\n`));
+    assert.doesNotMatch(result.stdout, /artha-backend:(?:latest|1\.2\.3)\n/);
+  }
+  assert.match(run('someone/artha', 'main').stdout, /artha-backend:latest/);
 });
