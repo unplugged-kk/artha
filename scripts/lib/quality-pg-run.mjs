@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createDockerCliDriver, databaseNameProblem, provisionDisposablePostgres } from './quality-pg.mjs';
 import { verifyDisposableAppStack } from './quality-stack.mjs';
+import { compareMigrationFilenames } from './migration-filename.mjs';
 
 const AMBIENT_DB = /^(DATABASE_|PG[A-Z0-9_]*$|POSTGRES_|ARTHA_APP_ROLE_FIXTURE$)/;
 
@@ -43,7 +44,7 @@ export function appRoleSeedSql() {
 export function schemaFiles(repoRoot) {
   const files = [{ name: 'schema.sql', content: readFileSync(join(repoRoot, 'database/schema.sql'), 'utf8') }];
   const dir = join(repoRoot, 'database/migrations');
-  for (const name of readdirSync(dir).filter((n) => n.endsWith('.sql')).sort()) {
+  for (const name of readdirSync(dir).filter((n) => n.endsWith('.sql')).sort(compareMigrationFilenames)) {
     files.push({ name, content: readFileSync(join(dir, name), 'utf8') });
   }
   return files;

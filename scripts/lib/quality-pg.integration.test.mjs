@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createDockerCliDriver, provisionDisposablePostgres } from './quality-pg.mjs';
+import { compareMigrationFilenames } from './migration-filename.mjs';
 
 const enabled = process.env.QUALITY_PG_INTEGRATION === '1';
 const opts = { skip: enabled ? false : 'set QUALITY_PG_INTEGRATION=1 (creates disposable containers)' };
@@ -34,7 +35,7 @@ test('real instances: provision, schema, role, RLS counts, guarded drop, cleanup
 
     const files = [{ name: 'schema.sql', content: readFileSync(join(root, 'database/schema.sql'), 'utf8') }];
     const migrationDir = join(root, 'database/migrations');
-    for (const f of readdirSync(migrationDir).filter((n) => n.endsWith('.sql')).sort()) {
+    for (const f of readdirSync(migrationDir).filter((n) => n.endsWith('.sql')).sort(compareMigrationFilenames)) {
       files.push({ name: f, content: readFileSync(join(migrationDir, f), 'utf8') });
     }
     const applied = a.applySchema(dbA.database, files);
