@@ -119,8 +119,10 @@ release job creates the tag explicitly at that SHA via the Git refs API. The
 create-only operation refuses an existing tag. `gh release create --verify-tag`
 requires the tag and carries the same explicit target if GitHub needs to
 create it. Each image job checks for a published version before pushing,
-including on failed-job reruns that reuse preparation results. Separate tag
-edit permissions on the hosting service are outside this workflow. A release
+including on failed-job reruns that reuse preparation results. The release job
+checks both versioned registry tags against the scanned digests, including when
+a release-only rerun reuses successful image jobs. Separate tag edit permissions
+on the hosting service are outside this workflow. A release
 version is committed through a normal PR, so neither publisher mutates the
 source tree or pushes a commit after the gates pass.
 `scripts/release-provenance.test.mjs` executes the publishing step against a

@@ -68,3 +68,26 @@ test('every image job attempt refuses a tagged version or lookup error before pu
   assert.equal(run('gh() { echo refs/tags/v1.2.3; }').status, 1);
   assert.equal(run('gh() { return 1; }').status, 1);
 });
+
+test('a release-only rerun checks both versioned tags against the original scanned digests before tagging', () => {
+  assert.match(job('release'), /- name: Verify published digests\n[\s\S]*- name: Create GitHub release\n/);
+  assert.match(job('build-and-push'), /backend_digest: \$\{\{ steps\.backend-digest\.outputs\.digest \}\}/);
+  assert.match(job('build-and-push'), /frontend_digest: \$\{\{ steps\.frontend-digest\.outputs\.digest \}\}/);
+  const stubs = `docker() {
+    case "$4" in
+      ghcr.io/unplugged-kk/artha-backend:1.2.3) echo "$PUBLISHED_BACKEND" ;;
+      ghcr.io/unplugged-kk/artha-frontend:1.2.3) echo "$PUBLISHED_FRONTEND" ;;
+      *) return 1 ;;
+    esac
+  }`;
+  const backend = `sha256:${'1'.repeat(64)}`;
+  const frontend = `sha256:${'2'.repeat(64)}`;
+  const run = (env) => runStep('release', 'Verify published digests', stubs, {
+    VERSION: '1.2.3', BACKEND_DIGEST: backend, FRONTEND_DIGEST: frontend,
+    PUBLISHED_BACKEND: backend, PUBLISHED_FRONTEND: frontend, ...env,
+  });
+  assert.equal(run({}).status, 0);
+  assert.equal(run({ PUBLISHED_BACKEND: frontend }).status, 1);
+  assert.equal(run({ PUBLISHED_FRONTEND: backend }).status, 1);
+  assert.equal(run({ FRONTEND_DIGEST: '' }).status, 1);
+});

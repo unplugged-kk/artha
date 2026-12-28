@@ -800,6 +800,9 @@ jobs:
       id-token: write # for cosign keyless signing via GitHub's OIDC token
       attestations: write # for SBOM and provenance attestations on the published images
       security-events: write # for Trivy to upload SARIF results to the Security tab
+    outputs:
+      backend_digest: ${{ steps.backend-digest.outputs.digest }}
+      frontend_digest: ${{ steps.frontend-digest.outputs.digest }}
     strategy:
       # Don't cancel the frontend build if the backend fails (or vice versa) -
       # we want both results.
@@ -950,6 +953,22 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
 
+      # Distinct output names per matrix leg prevent either image from
+      # replacing the other leg's digest in the release job's inputs.
+      - name: Record scanned backend digest
+        id: backend-digest
+        if: matrix.name == 'backend'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+
+      - name: Record scanned frontend digest
+        id: frontend-digest
+        if: matrix.name == 'frontend'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+
   # Only tag after both images have passed the publication gates.
   release:
     name: Tag Tested Revision & Release
@@ -957,11 +976,43 @@ jobs:
     needs: [prepare-release, build-and-push]
     permissions:
       contents: write # create the release tag and GitHub release
+      packages: read # verify versioned tags still reference this run's digests
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
           ref: ${{ needs.prepare-release.outputs.git_sha }}
           persist-credentials: false
+
+      - name: Log in to GHCR for verification
+        uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
+
+      - name: Verify published digests
+        env:
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+          BACKEND_DIGEST: ${{ needs.build-and-push.outputs.backend_digest }}
+          FRONTEND_DIGEST: ${{ needs.build-and-push.outputs.frontend_digest }}
+        run: |
+          verify_digest() {
+            local image=$1 expected=$2 actual
+            if [[ ! "$expected" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+              echo "::error::Missing or invalid scanned digest for $image"
+              return 1
+            fi
+            actual=$(docker buildx imagetools inspect "$image:$VERSION" --format '{{.Manifest.Digest}}')
+            if [[ "$actual" != "$expected" ]]; then
+              echo "::error::$image:$VERSION no longer points to the scanned digest"
+              return 1
+            fi
+          }
+          verify_digest ghcr.io/unplugged-kk/artha-backend "$BACKEND_DIGEST"
+          verify_digest ghcr.io/unplugged-kk/artha-frontend "$FRONTEND_DIGEST"
 
       # Resolve the release notes body. Precedence: the `release_notes` input,
       # then a committed docs/release-notes/<version>.md, then GitHub's
