@@ -11,3 +11,23 @@ it("discovers entities through TypeORM's glob dependency", () => {
     join(__dirname, "accounts/entities/account.entity.ts"),
   );
 });
+
+it("includes entity files when collecting coverage", async () => {
+  const requireFromIstanbul = createRequire(
+    require.resolve("babel-plugin-istanbul/package.json"),
+  );
+  const TestExclude = requireFromIstanbul("test-exclude") as new (options: {
+    cwd: string;
+    include: string[];
+    extension: string[];
+  }) => { globSync(): string[]; glob(): Promise<string[]> };
+  const matcher = new TestExclude({
+    cwd: join(__dirname, ".."),
+    include: ["src/**/*.ts"],
+    extension: [".ts"],
+  });
+  const entity = "src/accounts/entities/account.entity.ts";
+
+  expect(matcher.globSync()).toContain(entity);
+  expect(await matcher.glob()).toContain(entity);
+});
