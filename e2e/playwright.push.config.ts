@@ -7,6 +7,10 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   timeout: 30000,
+  // Push delivery is asynchronous through Chrome's CDP to a real service
+  // worker; a busy CI shard can take several seconds before the notification
+  // is visible. Keep the retry-free suite from racing that delivery.
+  expect: { timeout: 15000 },
   reporter: [['list'], ['html', { outputFolder: 'playwright-push-report', open: 'never' }]],
   outputDir: 'test-results-push',
   // `channel: 'chromium'` launches the full browser. Without it Playwright runs
