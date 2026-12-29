@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { Module, forwardRef } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { BuiltInReportsController } from "./built-in-reports.controller";
 import { BuiltInReportsService } from "./built-in-reports.service";
@@ -18,6 +18,7 @@ import { UserPreference } from "../users/entities/user-preference.entity";
 import { CurrenciesModule } from "../currencies/currencies.module";
 import { NetWorthModule } from "../net-worth/net-worth.module";
 import { SecuritiesModule } from "../securities/securities.module";
+import { TransactionsModule } from "../transactions/transactions.module";
 import { MonthlyComparisonService } from "./monthly-comparison.service";
 import { MonthlyCategoryBreakdownService } from "./monthly-category-breakdown.service";
 
@@ -34,6 +35,7 @@ import { MonthlyCategoryBreakdownService } from "./monthly-category-breakdown.se
     CurrenciesModule,
     NetWorthModule,
     SecuritiesModule,
+    forwardRef(() => TransactionsModule),
   ],
   controllers: [BuiltInReportsController],
   providers: [

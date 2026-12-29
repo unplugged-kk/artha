@@ -86,6 +86,16 @@ describe('PayeeSummaryCards', () => {
     expect(screen.queryByText('Spent This Year')).toBeNull();
   });
 
+  it('shows gross outflows and separate credits for a mixed payee', () => {
+    const mixed = { income: 25, expenses: 125, net: -100, ordinaryTransactionCount: 2 };
+    renderCards({ lifetime: mixed, thisYear: mixed });
+    expect(screen.getByText('Spent This Year')).toBeInTheDocument();
+    expect(screen.getByText('Received This Year')).toBeInTheDocument();
+    expect(screen.getByText(/125\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/(?<!\d)25\.00$/)).toBeInTheDocument();
+    expect(screen.getByText(/75\.00/)).toBeInTheDocument();
+  });
+
   it('notes the year-over-year change against the same period', () => {
     renderCards({
       thisYear: { income: 0, expenses: 1200, net: -1200 },

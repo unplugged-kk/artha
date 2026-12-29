@@ -129,14 +129,15 @@
     "invalidOrExpiredEmailVerificationToken": "Link de verificação inválido ou expirado",
     "oidcNoSubject": "O fornecedor OIDC não devolveu um identificador de sujeito",
     "registrationDisabled": "O registo de novas contas está desativado.",
-    "invalidOrExpiredLinkToken": "Token de ligação inválido ou expirado",
-    "linkTokenExpired": "O token de ligação expirou",
+    "oidcAccountExists": "Já existe uma conta com este email. Inicie sessão nessa conta e associe este método de início de sessão nas Definições.",
+    "identityNotFound": "Método de início de sessão não encontrado",
+    "lastSignInMethod": "Não pode remover o seu único método de início de sessão.",
     "localAuthDisabled": "A autenticação local está desativada. Utilize OIDC para iniciar sessão.",
     "localAuthDisabledShort": "A autenticação local está desativada.",
     "oidcNotConfigured": "A autenticação OIDC não está configurada",
+    "oidcUnknownConnection": "Método de início de sessão desconhecido",
     "userNotFoundOrInactive": "Utilizador não encontrado ou inativo",
     "noRefreshTokenProvided": "Nenhum token de atualização fornecido",
-    "missingLinkToken": "Token de ligação em falta",
     "maxTokensExceeded": "Máximo de {{ MAX_TOKENS_PER_USER }} tokens ativos por utilizador",
     "invalidTokenFormat": "Formato de token inválido",
     "invalidToken": "Token inválido",
@@ -210,7 +211,8 @@
     "restoreQueueWaitTimeout": "Tempo esgotado à espera da capacidade de restauro: outro restauro ainda está em curso. Tente novamente dentro de um momento.",
     "restoreTicketUnavailable": "Esta instalação não pode autorizar carregamentos de restauro.",
     "invalidNotificationFields": "Notificação inválida na cópia de segurança: o título deve ser texto; o destino e a chave de deduplicação devem ser texto ou null",
-    "rowsNotRestored": "Não foi possível restaurar a cópia de segurança: {{ declined }} de {{ total }} linhas de {{ table }} entram em conflito entre si ou com os dados existentes. Nada foi alterado."
+    "rowsNotRestored": "Não foi possível restaurar a cópia de segurança: {{ declined }} de {{ total }} linhas de {{ table }} entram em conflito entre si ou com os dados existentes. Nada foi alterado.",
+    "referenceOutsideBackup": "Não foi possível restaurar a cópia de segurança: {{ table }}.{{ column }} faz referência a uma linha que não faz parte desta cópia de segurança. Nada foi alterado."
   },
   "budgets": {
     "notFound": "Orçamento com ID {{ id }} não encontrado",
@@ -243,6 +245,7 @@
     "csrfMissing": "Token CSRF em falta",
     "csrfInvalid": "Token CSRF inválido",
     "demoModeRestricted": "Esta ação não está disponível no modo de demonstração.",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "Serviço não está pronto",
     "oauthProviderNotInitialized": "Fornecedor OAuth não inicializado",
     "invalidCurrencyCode": "Código de moeda inválido: {{ code }}"

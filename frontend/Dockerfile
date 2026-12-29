@@ -23,7 +23,11 @@ COPY package*.json ./
 RUN npm ci
 
 COPY . .
-RUN npm run build
+# Next's built-in type pass is OOM-killed on a default Docker Desktop VM. CI runs
+# `npm run type-check` before any image is built, so the image build skips it.
+# Pass --build-arg NEXT_SKIP_TYPECHECK=0 to type-check inside the build anyway.
+ARG NEXT_SKIP_TYPECHECK=1
+RUN NEXT_SKIP_TYPECHECK=${NEXT_SKIP_TYPECHECK} npm run build
 
 # Production stage (uses standalone output)
 FROM node:24-alpine AS production

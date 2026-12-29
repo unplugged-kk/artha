@@ -1,0 +1,19 @@
+# Artha Private V1 Cloudflare architecture
+
+Status: **BLOCKED for go-live**. The selected design has a rendered Compose contract, not a verified Cloudflare account configuration or a deployed release.
+
+## Options
+
+| Option | Placement and trade-off | Decision |
+|---|---|---|
+| A. Workers edge frontend with a private NestJS VPS origin | Next.js would need adaptation with Cloudflare's recommended vinext or an existing OpenNext deployment. The frontend would need a protected server-to-server hop to the API, preserve cookie and callback behavior, and prove the current Node proxy, PDF and image features under the new runtime. PostgreSQL remains on the origin network. Use Workers rather than a static Pages export for runtime Next.js routes. | Viable after a separate compatibility and identity-boundary test; not selected for V1. |
+| B. Cloudflare Containers with separately hosted PostgreSQL | Preserve NestJS in a container, but arrange a persistent database connection, separately provision PostgreSQL, replace ephemeral attachment/backup disk and prove scheduled jobs continue through the instance lifecycle. Storage snapshots do not replace a PostgreSQL backup. Check approved account usage before considering always-on compute or migration. | Viable with new services and operating procedures; not selected for V1. |
+| C. Tunnel and Access edge, existing Next.js and NestJS production containers on VPS | No runtime port or adapter change. Next.js and NestJS run on the owner-controlled host. PostgreSQL runs on an internal network reachable only by the backend and migration job. Tunnel is outbound-only, and `cloudflared` validates Access tokens for the single configured origin route. | Selected. No new paid product is assumed. |
+
+The edge serves TLS and enforces a named-user Access policy across the frontend, API, and auth callbacks. The tunnel connector validates the expected Access application audience. The application still requires its own authenticated session and enforces JWT authorization and PostgreSQL tenant policies. No bypass rule for web login, logout, API, or health routes. Keep the origin unpublished; `CF-Connecting-IP` is trusted only on this ingress path. Check live WAF rules and exclude all app routes from CDN caching rather than caching financial responses. Do not enable a paid WAF or logging feature without approved cost.
+
+Cloudflare DNS holds only the approved tunnel record. Keep R2 out of the first deploy unless an existing private bucket, access policy, budget and encryption verification are available. If approved later, use ciphertext only, no public bucket or `r2.dev` URL, scoped bucket credentials, and keys stored separately. An encrypted off-host destination remains a release prerequisite. No owner workbook or real financial data enters any of these services.
+
+Use Access authentication logs for edge failures and denial evidence, and origin health, readiness and backup alerts for service health. Retain only redacted operational metadata. Verify the account's plan, quotas and log retention in its dashboard before publishing; an already-running `cloudflared` process does not identify or authorize a zone, hostname, or policy.
+
+Official references rechecked 2026-12-10: [Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/), [self-hosted Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/), [Next.js on Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/), [Containers architecture](https://developers.cloudflare.com/containers/concepts/architecture/), [R2 public bucket settings](https://developers.cloudflare.com/r2/buckets/public-buckets/). See [prior product and cost evaluation](CLOUDFLARE_DEPLOYMENT.md) for dated plan figures. No live account quota or price was verified in this pass.

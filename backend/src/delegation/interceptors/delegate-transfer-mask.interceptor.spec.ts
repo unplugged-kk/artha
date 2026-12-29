@@ -206,4 +206,27 @@ describe("DelegateTransferMaskInterceptor", () => {
     expect(out.linkedTransaction.account.name).toBe("Hidden account");
     expect(out.payeeName).toBe("Transfer from Hidden account");
   });
+
+  it("stubs a counterpart RLS_MODE=enforce removed for a NON-acting user", async () => {
+    crossOwnerAccess.readableAccountIdSetFor.mockResolvedValue(new Set());
+    const body = {
+      id: "t1",
+      userId: "user-1",
+      isTransfer: true,
+      payeeName: "Transfer from Private",
+      linkedTransactionId: "t9",
+      linkedTransaction: null,
+    };
+    const out: any = await lastValueFrom(
+      interceptor.intercept(ctxFor(normalUser), handlerOf(body)),
+    );
+    expect(out.linkedTransaction).toEqual({
+      id: "t9",
+      account: { name: "Hidden account" },
+    });
+    expect(out.payeeName).toBe("Transfer from Hidden account");
+    expect(crossOwnerAccess.readableAccountIdSetFor).toHaveBeenCalledWith(
+      "user-1",
+    );
+  });
 });

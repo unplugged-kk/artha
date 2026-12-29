@@ -12,6 +12,22 @@ import {
 import { tr } from "../../i18n/translate";
 
 /**
+ * Fragments of the documentation placeholders (`.env.example`). A secret
+ * containing one was copied, not generated, and is public knowledge.
+ */
+const PLACEHOLDER_SECRET_MARKERS = [
+  "change-me",
+  "changeme",
+  "change-in-production",
+  "your-super-secret",
+];
+
+export const isPlaceholderSecret = (secret: string): boolean => {
+  const lower = secret.toLowerCase();
+  return PLACEHOLDER_SECRET_MARKERS.some((marker) => lower.includes(marker));
+};
+
+/**
  * Extract JWT from request - tries Authorization header first, then auth_token cookie
  */
 const extractJwtFromRequest = (req: Request): string | null => {
@@ -43,6 +59,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!jwtSecret || jwtSecret.length < 32) {
       throw new Error(
         "JWT_SECRET environment variable must be at least 32 characters. " +
+          "Generate one with: openssl rand -base64 32",
+      );
+    }
+    // A copied placeholder lets anyone forge tokens for any user.
+    if (isPlaceholderSecret(jwtSecret)) {
+      throw new Error(
+        "JWT_SECRET is still the example placeholder value. " +
           "Generate one with: openssl rand -base64 32",
       );
     }

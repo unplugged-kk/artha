@@ -5,6 +5,7 @@ import { SpendingReportsService } from "./spending-reports.service";
 import { IncomeReportsService } from "./income-reports.service";
 import { ReportCurrencyService } from "./report-currency.service";
 import { roundMoney, sumMoney } from "../common/round.util";
+import { combineFxStates, FxStatus } from "../common/fx-aggregate";
 import { UserPreference } from "../users/entities/user-preference.entity";
 import {
   NumberT,
@@ -30,6 +31,7 @@ import {
   MonthlyComparisonInvestments,
   InvestmentAccountPerformance,
   InvestmentTopMover,
+  CategorySpendingItem,
 } from "./dto";
 
 @Injectable()
@@ -101,18 +103,41 @@ export class MonthlyComparisonService {
       ),
     ]);
 
-    // Extract single-month income/expenses from the responses
-    const curData = currentIncExp.data.find((d) => d.month === month);
-    const prevData = previousIncExp.data.find(
-      (d) => d.month === previousMonthStr,
-    );
+    // Extract single-month income/expenses from the responses. A missing month
+    // row means no activity (a known zero); a row whose value is `null` means
+    // rows exist but a currency in them had no rate -- unknown, never zero.
+    const monthValue = (
+      rows: { month: string; income: number | null; expenses: number | null }[],
+      monthKey: string,
+      key: "income" | "expenses",
+    ): number | null => {
+      const row = rows.find((d) => d.month === monthKey);
+      return row === undefined ? 0 : row[key];
+    };
+    const difference = (a: number | null, b: number | null): number | null =>
+      a === null || b === null ? null : roundMoney(a - b);
+    const changePercent = (
+      previous: number | null,
+      current: number | null,
+    ): number | null =>
+      previous === null || current === null
+        ? null
+        : this.percentChange(previous, current);
 
-    const currentIncome = curData?.income ?? 0;
-    const previousIncome = prevData?.income ?? 0;
-    const currentExpenses = curData?.expenses ?? 0;
-    const previousExpenses = prevData?.expenses ?? 0;
-    const currentSavings = currentIncome - currentExpenses;
-    const previousSavings = previousIncome - previousExpenses;
+    const currentIncome = monthValue(currentIncExp.data, month, "income");
+    const previousIncome = monthValue(
+      previousIncExp.data,
+      previousMonthStr,
+      "income",
+    );
+    const currentExpenses = monthValue(currentIncExp.data, month, "expenses");
+    const previousExpenses = monthValue(
+      previousIncExp.data,
+      previousMonthStr,
+      "expenses",
+    );
+    const currentSavings = difference(currentIncome, currentExpenses);
+    const previousSavings = difference(previousIncome, previousExpenses);
 
     // Build income/expenses section
     const incomeExpenses: MonthlyComparisonIncomeExpenses = {
@@ -120,19 +145,16 @@ export class MonthlyComparisonService {
       previousMonth: previousMonthStr,
       currentIncome,
       previousIncome,
-      incomeChange: currentIncome - previousIncome,
-      incomeChangePercent: this.percentChange(previousIncome, currentIncome),
+      incomeChange: difference(currentIncome, previousIncome),
+      incomeChangePercent: changePercent(previousIncome, currentIncome),
       currentExpenses,
       previousExpenses,
-      expensesChange: currentExpenses - previousExpenses,
-      expensesChangePercent: this.percentChange(
-        previousExpenses,
-        currentExpenses,
-      ),
+      expensesChange: difference(currentExpenses, previousExpenses),
+      expensesChangePercent: changePercent(previousExpenses, currentExpenses),
       currentSavings,
       previousSavings,
-      savingsChange: currentSavings - previousSavings,
-      savingsChangePercent: this.percentChange(previousSavings, currentSavings),
+      savingsChange: difference(currentSavings, previousSavings),
+      savingsChangePercent: changePercent(previousSavings, currentSavings),
     };
 
     // Build month labels
@@ -146,13 +168,43 @@ export class MonthlyComparisonService {
     const prefs = await withScopedDb(this.dataSource, (m) =>
       m.getRepository(UserPreference).findOne({ where: { userId } }),
     );
-    const notes = this.buildNotes(
-      incomeExpenses,
-      currentMonthLabel,
-      previousMonthLabel,
-      defaultCurrency,
-      numberFormatterFor(prefs?.numberFormat, prefs?.language),
-    );
+    // The legacy (non-ordinary) path omits the FX fields; treat it as complete,
+    // which is what it was before the ordinary implementation existed.
+    const asFxStatus = (report: {
+      fxComplete?: boolean;
+      missingCurrencies?: string[];
+      missingRatePairs?: string[];
+    }): FxStatus => ({
+      fxComplete: report.fxComplete ?? true,
+      missingCurrencies: report.missingCurrencies ?? [],
+      missingRatePairs: report.missingRatePairs ?? [],
+    });
+    const fx = combineFxStates([
+      asFxStatus(currentIncExp),
+      asFxStatus(previousIncExp),
+      asFxStatus(currentSpending),
+      asFxStatus(previousSpending),
+    ]);
+    const notes = fx.fxComplete
+      ? this.buildNotes(
+          {
+            savingsChange: incomeExpenses.savingsChange ?? 0,
+            savingsChangePercent: incomeExpenses.savingsChangePercent ?? 0,
+            currentSavings: incomeExpenses.currentSavings ?? 0,
+            incomeChange: incomeExpenses.incomeChange ?? 0,
+            currentIncome: incomeExpenses.currentIncome ?? 0,
+          },
+          currentMonthLabel,
+          previousMonthLabel,
+          defaultCurrency,
+          numberFormatterFor(prefs?.numberFormat, prefs?.language),
+        )
+      : {
+          savingsNote:
+            "Comparison unavailable: an exchange rate is missing for one of these months.",
+          incomeNote:
+            "Comparison unavailable: an exchange rate is missing for one of these months.",
+        };
 
     // Build expense comparison
     const expenses = this.buildExpenseComparison(
@@ -198,6 +250,9 @@ export class MonthlyComparisonService {
       currentMonthLabel,
       previousMonthLabel,
       currency: defaultCurrency,
+      fxComplete: fx.fxComplete,
+      missingCurrencies: fx.missingCurrencies,
+      missingRatePairs: fx.missingRatePairs,
       incomeExpenses,
       notes,
       expenses,
@@ -208,7 +263,13 @@ export class MonthlyComparisonService {
   }
 
   private buildNotes(
-    ie: MonthlyComparisonIncomeExpenses,
+    ie: {
+      savingsChange: number;
+      savingsChangePercent: number;
+      currentSavings: number;
+      incomeChange: number;
+      currentIncome: number;
+    },
     currentLabel: string,
     previousLabel: string,
     currency: string,
@@ -232,26 +293,32 @@ export class MonthlyComparisonService {
   }
 
   private buildExpenseComparison(
-    currentData: {
-      categoryId: string | null;
-      categoryName: string;
-      color: string | null;
-      total: number;
-    }[],
-    previousData: {
-      categoryId: string | null;
-      categoryName: string;
-      color: string | null;
-      total: number;
-    }[],
+    currentData: CategorySpendingItem[],
+    previousData: CategorySpendingItem[],
   ): MonthlyComparisonExpenses {
-    const currentMonth: CategorySpendingSnapshot[] = currentData.map((c) => ({
+    // A `null` total means that category held a currency with no rate. It is
+    // left out of the comparison rather than shown as zero, and the section
+    // total is withheld -- `fxComplete: false` on the response says why.
+    const priced = (rows: CategorySpendingItem[]) =>
+      rows.filter(
+        (row): row is CategorySpendingItem & { total: number } =>
+          row.total !== null,
+      );
+    const sectionTotal = (rows: CategorySpendingItem[]) =>
+      rows.some((row) => row.total === null)
+        ? null
+        : roundMoney(sumMoney(priced(rows).map((row) => row.total)));
+
+    const currentPriced = priced(currentData);
+    const previousPriced = priced(previousData);
+
+    const currentMonth: CategorySpendingSnapshot[] = currentPriced.map((c) => ({
       categoryId: c.categoryId,
       categoryName: c.categoryName,
       color: c.color,
       total: c.total,
     }));
-    const previousMonth: CategorySpendingSnapshot[] = previousData.map((c) => ({
+    const previousMonth: CategorySpendingSnapshot[] = previousPriced.map((c) => ({
       categoryId: c.categoryId,
       categoryName: c.categoryName,
       color: c.color,
@@ -270,7 +337,7 @@ export class MonthlyComparisonService {
       }
     >();
 
-    for (const c of currentData) {
+    for (const c of currentPriced) {
       const key = c.categoryId || c.categoryName;
       allCategories.set(key, {
         categoryId: c.categoryId,
@@ -280,7 +347,7 @@ export class MonthlyComparisonService {
         previousTotal: 0,
       });
     }
-    for (const c of previousData) {
+    for (const c of previousPriced) {
       const key = c.categoryId || c.categoryName;
       const existing = allCategories.get(key);
       if (existing) {
@@ -310,15 +377,12 @@ export class MonthlyComparisonService {
       }))
       .sort((a, b) => b.currentTotal - a.currentTotal);
 
-    const currentTotal = sumMoney(currentData.map((c) => c.total));
-    const previousTotal = sumMoney(previousData.map((c) => c.total));
-
     return {
       currentMonth,
       previousMonth,
       comparison,
-      currentTotal: roundMoney(currentTotal),
-      previousTotal: roundMoney(previousTotal),
+      currentTotal: sectionTotal(currentData),
+      previousTotal: sectionTotal(previousData),
     };
   }
 

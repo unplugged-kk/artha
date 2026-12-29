@@ -129,14 +129,15 @@
     "invalidOrExpiredEmailVerificationToken": "Ongeldige of verlopen verificatielink",
     "oidcNoSubject": "OIDC-provider heeft geen onderwerpidentificatie geretourneerd",
     "registrationDisabled": "Aanmaken van nieuwe accounts is uitgeschakeld.",
-    "invalidOrExpiredLinkToken": "Ongeldig of verlopen koppelingstoken",
-    "linkTokenExpired": "Koppelingstoken is verlopen",
+    "oidcAccountExists": "Er bestaat al een account met dit e-mailadres. Log daarop in en koppel deze aanmeldmethode in Instellingen.",
+    "identityNotFound": "Aanmeldmethode niet gevonden",
+    "lastSignInMethod": "Je kunt je enige manier om in te loggen niet verwijderen.",
     "localAuthDisabled": "Lokale authenticatie is uitgeschakeld. Gebruik OIDC om in te loggen.",
     "localAuthDisabledShort": "Lokale authenticatie is uitgeschakeld.",
     "oidcNotConfigured": "OIDC-authenticatie is niet geconfigureerd",
+    "oidcUnknownConnection": "Onbekende aanmeldmethode",
     "userNotFoundOrInactive": "Gebruiker niet gevonden of inactief",
     "noRefreshTokenProvided": "Geen vernieuwingstoken opgegeven",
-    "missingLinkToken": "Koppelingstoken ontbreekt",
     "maxTokensExceeded": "Maximaal {{ MAX_TOKENS_PER_USER }} actieve tokens per gebruiker",
     "invalidTokenFormat": "Ongeldig tokenformaat",
     "invalidToken": "Ongeldig token",
@@ -210,7 +211,8 @@
     "restoreQueueWaitTimeout": "Time-out bij het wachten op herstelcapaciteit: een andere herstelbewerking is nog bezig. Probeer het over een moment opnieuw.",
     "restoreTicketUnavailable": "Deze installatie kan herstel-uploads niet autoriseren.",
     "invalidNotificationFields": "Ongeldige melding in de back-up: de titel moet tekst zijn; het doel en de deduplicatiesleutel moeten tekst of null zijn",
-    "rowsNotRestored": "De back-up kon niet worden hersteld: {{ declined }} van {{ total }} rijen in {{ table }} conflicteren met elkaar of met bestaande gegevens. Er is niets gewijzigd."
+    "rowsNotRestored": "De back-up kon niet worden hersteld: {{ declined }} van {{ total }} rijen in {{ table }} conflicteren met elkaar of met bestaande gegevens. Er is niets gewijzigd.",
+    "referenceOutsideBackup": "De back-up kon niet worden hersteld: {{ table }}.{{ column }} verwijst naar een rij die geen deel uitmaakt van deze back-up. Er is niets gewijzigd."
   },
   "budgets": {
     "notFound": "Budget met ID {{ id }} niet gevonden",
@@ -243,6 +245,7 @@
     "csrfMissing": "CSRF-token ontbreekt",
     "csrfInvalid": "Ongeldig CSRF-token",
     "demoModeRestricted": "Deze actie is niet beschikbaar in de demomodus.",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "Service niet gereed",
     "oauthProviderNotInitialized": "OAuth-provider niet geïnitialiseerd",
     "invalidCurrencyCode": "Ongeldige valutacode: {{ code }}"

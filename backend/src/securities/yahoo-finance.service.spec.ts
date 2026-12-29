@@ -770,7 +770,7 @@ describe("YahooFinanceService", () => {
       expect(result![0].open).toBe(180);
     });
 
-    it("should set hours to midnight on returned dates", async () => {
+    it("should set returned dates to UTC midnight", async () => {
       mockFetchResponse({
         chart: {
           result: [
@@ -794,9 +794,9 @@ describe("YahooFinanceService", () => {
 
       const result = await service.fetchHistorical("AAPL");
 
-      expect(result![0].date.getHours()).toBe(0);
-      expect(result![0].date.getMinutes()).toBe(0);
-      expect(result![0].date.getSeconds()).toBe(0);
+      expect(result![0].date.getUTCHours()).toBe(0);
+      expect(result![0].date.getUTCMinutes()).toBe(0);
+      expect(result![0].date.getUTCSeconds()).toBe(0);
     });
   });
 
@@ -1284,7 +1284,7 @@ describe("YahooFinanceService", () => {
       expect(result.getUTCHours()).toBe(0);
 
       // The date should be adjusted if it falls on weekend
-      const day = result.getDay();
+      const day = result.getUTCDay();
       expect(day).not.toBe(0); // Not Sunday
       expect(day).not.toBe(6); // Not Saturday
     });
@@ -1295,7 +1295,7 @@ describe("YahooFinanceService", () => {
       // We test the logic: if today is Sunday, subtract 2 days
       // This is tested indirectly - the day returned should never be 0 or 6
       const result = service.getTradingDate(quote);
-      const day = result.getDay();
+      const day = result.getUTCDay();
       expect(day).toBeGreaterThanOrEqual(1);
       expect(day).toBeLessThanOrEqual(5);
     });

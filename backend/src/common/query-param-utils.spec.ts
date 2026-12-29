@@ -153,6 +153,21 @@ describe("validateDateParam()", () => {
       /from must be a valid date/,
     );
   });
+
+  it("rejects a YYYY-MM-DD shape that is not a calendar date", () => {
+    // This reached PostgreSQL as a 500 before the calendar check existed.
+    expect(() => validateDateParam("2026-13-45", "from")).toThrow(
+      BadRequestException,
+    );
+    expect(() => validateDateParam("2026-02-30", "from")).toThrow(
+      BadRequestException,
+    );
+  });
+
+  it("accepts a leap day and a month end", () => {
+    expect(() => validateDateParam("2028-02-29", "from")).not.toThrow();
+    expect(() => validateDateParam("2026-02-28", "from")).not.toThrow();
+  });
 });
 
 describe("assertStringParam()", () => {

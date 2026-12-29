@@ -104,3 +104,41 @@ export class FxAggregate {
     return this.unknownComponents;
   }
 }
+
+/** The completeness a report exposes for one aggregate. */
+export interface FxStatus {
+  fxComplete: boolean;
+  missingCurrencies: string[];
+  missingRatePairs: string[];
+}
+
+/**
+ * Report-facing view of one aggregate. A missing currency is the `from` side of
+ * a missing pair; an `addUnknown` component has no pair, so `fxComplete` is
+ * false while both lists stay empty -- the honest answer when nothing names the
+ * cause.
+ */
+export function fxStatus(agg: FxAggregate): FxStatus {
+  const missingRatePairs = agg.missingPairs;
+  const missingCurrencies = [
+    ...new Set(missingRatePairs.map((pair) => pair.slice(0, pair.indexOf("->")))),
+  ].sort();
+  return { fxComplete: agg.isComplete, missingCurrencies, missingRatePairs };
+}
+
+/** Union of several aggregates' gaps; complete only when every part is. */
+export function combineFxStates(states: readonly FxStatus[]): FxStatus {
+  const missingCurrencies = new Set<string>();
+  const missingRatePairs = new Set<string>();
+  let fxComplete = true;
+  for (const state of states) {
+    if (!state.fxComplete) fxComplete = false;
+    for (const currency of state.missingCurrencies) missingCurrencies.add(currency);
+    for (const pair of state.missingRatePairs) missingRatePairs.add(pair);
+  }
+  return {
+    fxComplete,
+    missingCurrencies: [...missingCurrencies].sort(),
+    missingRatePairs: [...missingRatePairs].sort(),
+  };
+}

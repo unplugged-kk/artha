@@ -247,7 +247,9 @@ describe("SpendingReportsService", () => {
       );
 
       expect(result.data).toHaveLength(15);
-      expect(result.data[0].total).toBeGreaterThanOrEqual(result.data[1].total);
+      expect(result.data[0].total ?? 0).toBeGreaterThanOrEqual(
+        result.data[1].total ?? 0,
+      );
     });
 
     it("uses default currency USD when user preference not found", async () => {
@@ -647,7 +649,9 @@ describe("SpendingReportsService", () => {
       );
 
       expect(result.data).toHaveLength(20);
-      expect(result.data[0].total).toBeGreaterThanOrEqual(result.data[1].total);
+      expect(result.data[0].total ?? 0).toBeGreaterThanOrEqual(
+        result.data[1].total ?? 0,
+      );
     });
 
     it("skips payee lookup when no payee_ids in results", async () => {
@@ -1040,6 +1044,61 @@ describe("SpendingReportsService", () => {
         );
 
         expect(result.data.map((m) => m.month)).toEqual(["2025-01"]);
+      });
+    });
+
+    it("uses shared ordinary monthly totals and withholds incomplete FX", async () => {
+      const ordinary = {
+        getOrdinaryMonthlyCategoryBreakdown: jest.fn().mockResolvedValue({
+          data: [
+            {
+              month: "2025-01",
+              categories: [
+                {
+                  categoryId: "cat-parent",
+                  categoryName: "Food",
+                  color: null,
+                  total: null,
+                  fxComplete: false,
+                  missingCurrencies: ["USD"],
+                  missingRatePairs: ["USD->INR"],
+                },
+              ],
+              totalSpending: null,
+              fxComplete: false,
+              missingCurrencies: ["USD"],
+              missingRatePairs: ["USD->INR"],
+            },
+          ],
+          currency: "INR",
+          fxComplete: false,
+          missingCurrencies: ["USD"],
+          missingRatePairs: ["USD->INR"],
+        }),
+      };
+      const withOrdinary = new SpendingReportsService(
+        scopedDataSource as never,
+        {} as ReportCurrencyService,
+        ordinary as never,
+      );
+
+      const result = await withOrdinary.getMonthlySpendingTrend(
+        mockUserId,
+        "2025-01-01",
+        "2025-01-31",
+      );
+
+      expect(ordinary.getOrdinaryMonthlyCategoryBreakdown).toHaveBeenCalledWith(
+        mockUserId,
+        { startDate: "2025-01-01", endDate: "2025-01-31" },
+      );
+      expect(scopedManager.query).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        data: [{ month: "2025-01", totalSpending: null }],
+        fxComplete: false,
+        missingCurrencies: ["USD"],
+        missingRatePairs: ["USD->INR"],
+        currency: "INR",
       });
     });
 

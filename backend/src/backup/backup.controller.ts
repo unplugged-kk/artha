@@ -31,6 +31,7 @@ import {
   SetBackupPasswordDto,
 } from "./dto/backup-encryption.dto";
 import { DemoRestricted } from "../common/decorators/demo-restricted.decorator";
+import { SyntheticOnlyGuard } from "../common/guards/synthetic-only.guard";
 import { tr } from "../i18n/translate";
 import { releaseRestoreReservation } from "./restore-upload-admission";
 import {
@@ -177,6 +178,7 @@ export class BackupController {
   }
 
   @Post("restore/ticket")
+  @UseGuards(SyntheticOnlyGuard)
   @DemoRestricted()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -206,6 +208,7 @@ export class BackupController {
   }
 
   @Post("restore")
+  @UseGuards(SyntheticOnlyGuard)
   @DemoRestricted()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

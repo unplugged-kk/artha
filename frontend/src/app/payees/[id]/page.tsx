@@ -36,7 +36,6 @@ import { getErrorMessage } from '@/lib/errors';
 import { createLogger } from '@/lib/logger';
 import {
   buildDisplayCurrencyStrategy,
-  summarizeInDisplayCurrency,
   aggregateGroupedTotals,
 } from '@/components/transactions/widget-shared';
 import type { Payee, PayeeDetail, UpdatePayeeData } from '@/types/payee';
@@ -47,8 +46,8 @@ import type {
   GroupedTotal,
   MonthlyTotal,
   RecurringChargeInfo,
-  TransactionSummary,
 } from '@/types/transaction';
+import type { OrdinaryPayeeSummary } from '@/lib/transactions';
 import type {
   PayeePeriodTotals,
   PayeeRecurringSummary,
@@ -116,9 +115,9 @@ function isoDaysAgo(days: number): string {
 
 /** The analytics the page composes from the generic, payee-filterable endpoints. */
 interface PayeeAnalytics {
-  lifetimeSummary: TransactionSummary | null;
-  thisYearSummary: TransactionSummary | null;
-  lastYearSummary: TransactionSummary | null;
+  lifetimeSummary: OrdinaryPayeeSummary | null;
+  thisYearSummary: OrdinaryPayeeSummary | null;
+  lastYearSummary: OrdinaryPayeeSummary | null;
   monthlyTotals: MonthlyTotal[];
   /** Trailing 12 months, the default range for the Top Categories panel. */
   categoryTotals: GroupedTotal[];
@@ -203,15 +202,15 @@ function PayeeDetailContent() {
         categoryTotalsAllTime,
         recurringCharges,
       ] = await Promise.all([
-        transactionsApi.getSummary({ payeeIds: [payeeId] }).catch((err) => {
+        transactionsApi.getOrdinaryPayeeSummary({ payeeIds: [payeeId] }).catch((err) => {
           logger.error(err);
           return null;
         }),
         transactionsApi
-          .getSummary({ payeeIds: [payeeId], startDate: thisYearStart, endDate: today })
+          .getOrdinaryPayeeSummary({ payeeIds: [payeeId], startDate: thisYearStart, endDate: today })
           .catch(() => null),
         transactionsApi
-          .getSummary({
+          .getOrdinaryPayeeSummary({
             payeeIds: [payeeId],
             startDate: lastYearStart,
             endDate: lastYearSameDate,
@@ -311,20 +310,28 @@ function PayeeDetailContent() {
   const currencyStrategy = useMemo(
     () =>
       buildDisplayCurrencyStrategy(
-        analytics?.lifetimeSummary ?? null,
+        null,
         defaultCurrency,
         convertToDefault,
       ),
-    [analytics?.lifetimeSummary, defaultCurrency, convertToDefault],
+    [defaultCurrency, convertToDefault],
   );
 
   const isMultiCurrency =
-    Object.keys(analytics?.lifetimeSummary?.byCurrency ?? {}).length > 1;
+    Object.keys(analytics?.lifetimeSummary?.payees.find((payee) => payee.payeeId === payeeId)?.byCurrency ?? {}).length > 1;
+  const missingRatePairs = [...new Set([analytics?.lifetimeSummary, analytics?.thisYearSummary, analytics?.lastYearSummary].flatMap((summary) => summary?.missingRatePairs ?? []))];
 
   const toTotals = useCallback(
-    (summary: TransactionSummary | null): PayeePeriodTotals | null =>
-      summary ? summarizeInDisplayCurrency(summary, currencyStrategy) : null,
-    [currencyStrategy],
+    (summary: OrdinaryPayeeSummary | null): PayeePeriodTotals | null => {
+      if (!summary || summary.totalCredits === null || summary.totalOutflows === null) return null;
+      return {
+        income: summary.totalCredits,
+        expenses: summary.totalOutflows,
+        currency: summary.currency,
+        ordinaryTransactionCount: summary.payees.find((payee) => payee.payeeId === payeeId)?.transactionCount ?? 0,
+      };
+    },
+    [payeeId],
   );
 
   const lifetimeTotals = useMemo(
@@ -601,6 +608,7 @@ function PayeeDetailContent() {
             recurring={recurringSummary}
             currencyStrategy={currencyStrategy}
             isMultiCurrency={isMultiCurrency}
+            missingRatePairs={missingRatePairs}
             onUncategorizedClick={handleUncategorizedClick}
           />
 

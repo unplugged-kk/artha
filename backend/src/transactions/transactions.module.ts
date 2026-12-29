@@ -14,6 +14,7 @@ import { TransactionAnalyticsService } from "./transaction-analytics.service";
 import { TransactionBulkUpdateService } from "./transaction-bulk-update.service";
 import { TransactionToolPrepService } from "./transaction-tool-prep.service";
 import { JointRegisterService } from "./joint-register.service";
+import { OrdinaryCashSummaryService } from "./ordinary-cash-summary.service";
 import { TransactionsController } from "./transactions.controller";
 import { AccountsModule } from "../accounts/accounts.module";
 import { PayeesModule } from "../payees/payees.module";
@@ -56,6 +57,7 @@ import { CurrenciesModule } from "../currencies/currencies.module";
     TransactionBulkUpdateService,
     TransactionToolPrepService,
     JointRegisterService,
+    OrdinaryCashSummaryService,
   ],
   controllers: [TransactionsController],
   exports: [
@@ -63,6 +65,7 @@ import { CurrenciesModule } from "../currencies/currencies.module";
     TransactionAnalyticsService,
     TransactionTransferService,
     TransactionToolPrepService,
+    OrdinaryCashSummaryService,
   ],
 })
 export class TransactionsModule {}

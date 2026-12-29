@@ -11,7 +11,9 @@ import type { PayeeDetail } from '@/types/payee';
 export interface PayeePeriodTotals {
   income: number;
   expenses: number;
-  net: number;
+  net?: number;
+  currency?: string;
+  ordinaryTransactionCount?: number;
 }
 
 /** The payee's dominant detected cadence, with its latest and previous amounts. */
@@ -33,6 +35,7 @@ interface PayeeSummaryCardsProps {
   currencyStrategy: DisplayCurrencyStrategy;
   /** True when the summaries span more than one currency (figures converted). */
   isMultiCurrency: boolean;
+  missingRatePairs?: string[];
   /** Apply-default-category flow for the Uncategorized card. */
   onUncategorizedClick: () => void;
 }
@@ -50,9 +53,11 @@ export function PayeeSummaryCards({
   recurring,
   currencyStrategy,
   isMultiCurrency,
+  missingRatePairs = [],
   onUncategorizedClick,
 }: PayeeSummaryCardsProps) {
   const t = useTranslations('payeeDetail');
+  const tBills = useTranslations('bills');
   const { formatCurrency, formatSignedPercent, formatNumber } = useNumberFormat();
   const { formatDate } = useDateFormat();
 
@@ -62,25 +67,20 @@ export function PayeeSummaryCards({
   const isIncomePayee =
     lifetimeTotals !== null && lifetimeTotals.income > lifetimeTotals.expenses;
 
-  const headlineOf = (totals: PayeePeriodTotals | null) =>
-    totals === null ? null : isIncomePayee ? totals.income : totals.expenses;
-
-  const thisYear = headlineOf(thisYearTotals);
-  const lastYear = headlineOf(lastYearTotals);
-
   // Year-over-year, same window: Jan 1 to today vs Jan 1 to today last year.
-  const yoyNote = (() => {
-    if (thisYear === null || lastYear === null) return undefined;
+  const yoyNote = (thisYear: number | null, lastYear: number | null) => {
+    if (thisYear === null || lastYear === null || thisYearTotals?.currency !== lastYearTotals?.currency) return undefined;
     if (lastYear === 0) {
       return thisYear === 0 ? undefined : t('summary.vsLastYearNew');
     }
     const percent = ((thisYear - lastYear) / lastYear) * 100;
     return t('summary.vsLastYear', { percent: formatSignedPercent(percent) });
-  })();
+  };
 
+  const ordinaryCount = lifetimeTotals?.ordinaryTransactionCount;
   const averageTransaction =
-    lifetimeTotals !== null && stats.transactionCount > 0
-      ? (lifetimeTotals.income + lifetimeTotals.expenses) / stats.transactionCount
+    lifetimeTotals !== null && ordinaryCount !== undefined && ordinaryCount > 0
+      ? (lifetimeTotals.income + lifetimeTotals.expenses) / ordinaryCount
       : null;
 
   const firstYear = stats.firstTransactionDate?.slice(0, 4) ?? null;
@@ -97,21 +97,24 @@ export function PayeeSummaryCards({
     ? t('summary.convertedNote', { currency: displayCurrency })
     : undefined;
 
+  const movementCard = (field: 'income' | 'expenses'): SummaryCardItem => {
+    const thisYear = thisYearTotals?.[field] ?? null;
+    const lastYear = lastYearTotals?.[field] ?? null;
+    return {
+      label: t(field === 'income' ? 'summary.receivedThisYear' : 'summary.spentThisYear'),
+      value: thisYear !== null ? formatCurrency(thisYear, thisYearTotals?.currency ?? displayCurrency) : '—',
+      valueClass: field === 'income' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400',
+      note: yoyNote(thisYear, lastYear) ?? convertedNote,
+    };
+  };
   const cards: SummaryCardItem[] = [
-    {
-      label: isIncomePayee ? t('summary.receivedThisYear') : t('summary.spentThisYear'),
-      value:
-        thisYear !== null ? formatCurrency(thisYear, displayCurrency) : '—',
-      valueClass: isIncomePayee
-        ? 'text-green-600 dark:text-green-400'
-        : 'text-red-600 dark:text-red-400',
-      note: yoyNote ?? convertedNote,
-    },
+    ...(isIncomePayee && !thisYearTotals?.expenses ? [] : [movementCard('expenses')]),
+    ...(isIncomePayee || thisYearTotals?.income ? [movementCard('income')] : []),
     {
       label: t('summary.averageTransaction'),
       value:
         averageTransaction !== null
-          ? formatCurrency(averageTransaction, displayCurrency)
+          ? formatCurrency(averageTransaction, lifetimeTotals?.currency ?? displayCurrency)
           : '—',
       note: convertedNote,
     },
@@ -150,9 +153,11 @@ export function PayeeSummaryCards({
   }
 
   return (
-    <SummaryCardGrid
-      cards={cards}
-      className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4"
-    />
+    <>
+      {missingRatePairs.length > 0 && (
+        <p className="text-sm text-gray-600 dark:text-gray-400">{tBills('page.summaryNetMissingRates', { currencies: missingRatePairs.join(', ') })}</p>
+      )}
+      <SummaryCardGrid cards={cards} className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4" />
+    </>
   );
 }

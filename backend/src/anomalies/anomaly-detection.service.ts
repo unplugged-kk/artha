@@ -1,4 +1,5 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
+import { OrdinaryCashSummaryService } from "../transactions/ordinary-cash-summary.service";
 import { TransactionAnalyticsService } from "../transactions/transaction-analytics.service";
 import {
   detectSpendingSpike,
@@ -57,7 +58,11 @@ function monthEnd(iso: string, offset: number): string {
 
 @Injectable()
 export class AnomalyDetectionService {
-  constructor(private readonly analytics: TransactionAnalyticsService) {}
+  constructor(
+    private readonly analytics: TransactionAnalyticsService,
+    @Optional()
+    private readonly ordinaryCashSummaryService?: OrdinaryCashSummaryService,
+  ) {}
 
   async detect(userId: string, asOf: string): Promise<AnomalyReport> {
     const currentStart = monthStart(asOf, 0);
@@ -145,6 +150,41 @@ export class AnomalyDetectionService {
       }
     >
   > {
+    if (this.ordinaryCashSummaryService) {
+      const breakdown =
+        await this.ordinaryCashSummaryService.getOrdinaryCategoryBreakdown(
+          userId,
+          {
+            startDate,
+            endDate,
+            rollupToParent: false,
+            onlyExpenseCategories: true,
+          },
+        );
+      const out = new Map<
+        string,
+        {
+          categoryId: string | null;
+          categoryName: string | null;
+          currencyCode: string;
+          spend: number;
+        }
+      >();
+      for (const cat of breakdown.categories) {
+        if (cat.categoryId === null) continue;
+        for (const [currencyCode, bucket] of Object.entries(cat.byCurrency)) {
+          if (bucket.netSpend <= 0) continue;
+          out.set(`${cat.categoryId}|${currencyCode}`, {
+            categoryId: cat.categoryId,
+            categoryName: cat.categoryName,
+            currencyCode,
+            spend: Math.round(bucket.netSpend * 100) / 100,
+          });
+        }
+      }
+      return out;
+    }
+
     const rows = await this.analytics.getGroupedTotals(userId, {
       groupBy: "category",
       startDate,

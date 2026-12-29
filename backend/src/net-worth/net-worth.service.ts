@@ -31,7 +31,7 @@ import { UserPreference } from "../users/entities/user-preference.entity";
 import { convertWithRateLookup } from "../common/currency-conversion.util";
 import { FxAggregate } from "../common/fx-aggregate";
 import { applyActionToQuantity } from "../securities/investment-replay.util";
-import { formatDateYMDLocal } from "../common/date-utils";
+import { addDaysYMD, formatDateYMDLocal, todayYMD } from "../common/date-utils";
 import { positionCloseAsOf, PricePoint } from "./position-price.util";
 import { preferredCurrency } from "../common/default-currency.util";
 import {
@@ -543,12 +543,10 @@ export class NetWorthService {
       missingRatePairs: string[];
     }[]
   > {
-    const today = new Date();
-    const defaultStart = new Date(today.getFullYear() - 1, today.getMonth(), 1)
-      .toISOString()
-      .substring(0, 10);
+    const today = todayYMD();
+    const defaultStart = `${Number(today.slice(0, 4)) - 1}${today.slice(4, 7)}-01`;
     const resolvedStart = startDate || defaultStart;
-    const resolvedEnd = endDate || today.toISOString().substring(0, 10);
+    const resolvedEnd = endDate || today;
     return this.getMonthlyNetWorth(userId, resolvedStart, resolvedEnd);
   }
 
@@ -586,7 +584,7 @@ export class NetWorthService {
     const defaultCurrency = preferredCurrency(pref);
 
     const start = startDate || "1990-01-01";
-    const end = endDate || new Date().toISOString().slice(0, 10);
+    const end = endDate || todayYMD();
 
     // Own rows keep the owner-side exclude_from_net_worth predicate; joint
     // rows are governed solely by the pre-filtered scope (see
@@ -776,7 +774,7 @@ export class NetWorthService {
     const defaultCurrency = displayCurrency || preferredCurrency(pref);
 
     const start = startDate || "1990-01-01";
-    const end = endDate || new Date().toISOString().slice(0, 10);
+    const end = endDate || todayYMD();
 
     let accountFilter = "";
     const params: any[] = [userId, start, end];
@@ -1125,7 +1123,7 @@ export class NetWorthService {
     );
     const defaultCurrency = displayCurrency || preferredCurrency(pref);
 
-    const end = endDate || new Date().toISOString().slice(0, 10);
+    const end = endDate || todayYMD();
 
     let accountFilter = "";
     const acctParams: any[] = [userId];
@@ -1273,13 +1271,7 @@ export class NetWorthService {
     }
 
     // Generate daily dates
-    const dates: string[] = [];
-    const d = new Date(start + "T00:00:00");
-    const endD = new Date(end + "T00:00:00");
-    while (d <= endD) {
-      dates.push(d.toISOString().substring(0, 10));
-      d.setDate(d.getDate() + 1);
-    }
+    const dates = this.enumerateDays(start, end);
 
     // Currency conversion setup: include both account currencies (for cash
     // balances) and security currencies (for holdings market value). Prices in
@@ -1464,7 +1456,7 @@ export class NetWorthService {
     );
     const defaultCurrency = opts.displayCurrency || preferredCurrency(pref);
 
-    const end = opts.endDate || new Date().toISOString().slice(0, 10);
+    const end = opts.endDate || todayYMD();
 
     const empty: InvestmentBreakdown = {
       granularity,
@@ -1825,13 +1817,10 @@ export class NetWorthService {
 
   /** All calendar days in [start, end] inclusive, as YYYY-MM-DD strings. */
   private enumerateDays(start: string, end: string): string[] {
+    // Pure YYYY-MM-DD arithmetic: parsing local midnight and reading it back
+    // with toISOString shifted every day back by one east of UTC.
     const dates: string[] = [];
-    const d = new Date(start + "T00:00:00");
-    const endD = new Date(end + "T00:00:00");
-    while (d <= endD) {
-      dates.push(d.toISOString().substring(0, 10));
-      d.setDate(d.getDate() + 1);
-    }
+    for (let d = start; d <= end; d = addDaysYMD(d, 1)) dates.push(d);
     return dates;
   }
 

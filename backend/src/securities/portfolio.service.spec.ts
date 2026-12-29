@@ -46,6 +46,7 @@ describe("PortfolioService", () => {
   let yahooFinanceService: Record<string, jest.Mock>;
   let quoteProviderRegistry: { resolveForSecurity: jest.Mock };
   let sectorWeightingService: { getLlmLookThrough: jest.Mock };
+  let xirrFlowsQuery: jest.Mock;
 
   const userId = "user-1";
 
@@ -239,10 +240,16 @@ describe("PortfolioService", () => {
     // Every raw statement now runs through the transaction manager. Route it
     // back to the two mocks the assertions already use -- price history vs.
     // everything else -- so each test's fixtures stay independent.
+    // The XIRR flow series has its own row shape, so it gets its own mock
+    // rather than receiving whichever aggregate rows a test queued for the
+    // other investment_transactions statements.
+    xirrFlowsQuery = jest.fn().mockResolvedValue([]);
     manager.query.mockImplementation((sql: string, params?: unknown[]) =>
       /security_prices/.test(sql)
         ? securityPriceRepository.query(sql, params)
-        : accountsRepository.query(sql, params),
+        : /it\.action/.test(sql)
+          ? xirrFlowsQuery(sql, params)
+          : accountsRepository.query(sql, params),
     );
 
     const calculationService = new PortfolioCalculationService(
@@ -1456,6 +1463,54 @@ describe("PortfolioService", () => {
         expect(result.holdingsByAccount[0].cashAccountId).toBeNull();
         expect(result.holdingsByAccount[0].cashBalance).toBe(0);
       });
+    });
+  });
+
+  describe("XIRR terminal value", () => {
+    it("closes the securities flow series with the holdings value, not holdings plus cash", async () => {
+      // The XIRR flows are investment rows only (BUY out, SELL/income in), so the
+      // series describes the securities sleeve. Closing it with the total
+      // portfolio value adds the cash balance -- where sale proceeds and income
+      // already landed -- as a second receipt.
+      prefRepository.findOne.mockResolvedValue(mockPref);
+      accountsRepository.find.mockResolvedValue([
+        mockBrokerageAccount,
+        mockCashAccount,
+      ]);
+      holdingsRepository.find.mockResolvedValue([
+        { ...mockHoldingVFV, quantity: 10 as any, averageCost: 100 as any },
+      ]);
+      securityPriceRepository.query.mockResolvedValue([
+        { security_id: "sec-2", close_price: "110", price_date: "2026-02-07" },
+      ]);
+      const buyDate = new Date(Date.now() - 731 * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10);
+      // One CAD BUY of 10 @ 100, 731 days ago; everything else empty.
+      xirrFlowsQuery.mockResolvedValue([
+        {
+          date: buyDate,
+          action: "BUY",
+          quantity: "10",
+          price: "100",
+          commission: "0",
+          exchange_rate: "1",
+          account_currency: "CAD",
+        },
+      ]);
+
+      const result = await service.getPortfolioSummary(userId);
+
+      // Holdings 10 * 110 = 1100 CAD; cash 5000 CAD.
+      // Right: -1000 at t=0, +1100 at t=731 days.
+      //   r = 1.1^(365/731) - 1; ln 1.1 = 0.0953102, * 0.4993160 = 0.0475899,
+      //   e^0.0475899 = 1.048741 -> 4.8741%.
+      // Wrong (terminal 1100 + 5000 = 6100):
+      //   6.1^(365/731) - 1; ln 6.1 = 1.808289, * 0.4993160 = 0.902907,
+      //   e^0.902907 = 2.46678 -> 146.68%.
+      expect(result.totalHoldingsValue).toBe(1100);
+      expect(result.totalCashValue).toBe(5000);
+      expect(result.xirr).toBeCloseTo(4.8741, 3);
     });
   });
 

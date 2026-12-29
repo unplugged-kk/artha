@@ -129,14 +129,15 @@
     "invalidOrExpiredEmailVerificationToken": "अमान्य या समाप्त सत्यापन लिंक",
     "oidcNoSubject": "OIDC प्रदाता ने कोई विषय पहचानकर्ता नहीं लौटाया",
     "registrationDisabled": "नए खाते का पंजीकरण अक्षम है।",
-    "invalidOrExpiredLinkToken": "अमान्य या समाप्त लिंक टोकन",
-    "linkTokenExpired": "लिंक टोकन समाप्त हो गया है",
+    "oidcAccountExists": "इस ईमेल से एक खाता पहले से मौजूद है। उसमें साइन इन करें और सेटिंग्स में यह साइन-इन तरीका लिंक करें।",
+    "identityNotFound": "साइन-इन तरीका नहीं मिला",
+    "lastSignInMethod": "आप साइन इन करने का अपना एकमात्र तरीका नहीं हटा सकते।",
     "localAuthDisabled": "स्थानीय प्रमाणीकरण अक्षम है। कृपया OIDC का उपयोग करके साइन इन करें।",
     "localAuthDisabledShort": "स्थानीय प्रमाणीकरण अक्षम है।",
     "oidcNotConfigured": "OIDC प्रमाणीकरण कॉन्फ़िगर नहीं है",
+    "oidcUnknownConnection": "अज्ञात साइन-इन तरीका",
     "userNotFoundOrInactive": "उपयोगकर्ता नहीं मिला या निष्क्रिय है",
     "noRefreshTokenProvided": "कोई रिफ्रेश टोकन प्रदान नहीं किया गया",
-    "missingLinkToken": "लिंक टोकन अनुपस्थित है",
     "maxTokensExceeded": "प्रति उपयोगकर्ता अधिकतम {{ MAX_TOKENS_PER_USER }} सक्रिय टोकन",
     "invalidTokenFormat": "अमान्य टोकन प्रारूप",
     "invalidToken": "अमान्य टोकन",
@@ -210,7 +211,8 @@
     "restoreQueueWaitTimeout": "रीस्टोर क्षमता की प्रतीक्षा का समय समाप्त हो गया: एक अन्य रीस्टोर अभी भी चल रहा है। कुछ क्षण बाद पुनः प्रयास करें।",
     "restoreTicketUnavailable": "यह डिप्लॉयमेंट रीस्टोर अपलोड को अधिकृत नहीं कर सकता।",
     "invalidNotificationFields": "बैकअप में अमान्य सूचना: शीर्षक टेक्स्ट होना चाहिए; लक्ष्य और डीडुप्लिकेशन कुंजी टेक्स्ट या null होने चाहिए",
-    "rowsNotRestored": "बैकअप बहाल नहीं किया जा सका: {{ table }} की {{ total }} पंक्तियों में से {{ declined }} पंक्तियाँ आपस में या मौजूदा डेटा से टकराती हैं। कोई बदलाव नहीं किया गया।"
+    "rowsNotRestored": "बैकअप बहाल नहीं किया जा सका: {{ table }} की {{ total }} पंक्तियों में से {{ declined }} पंक्तियाँ आपस में या मौजूदा डेटा से टकराती हैं। कोई बदलाव नहीं किया गया।",
+    "referenceOutsideBackup": "बैकअप बहाल नहीं किया जा सका: {{ table }}.{{ column }} ऐसी पंक्ति को संदर्भित करता है जो इस बैकअप का हिस्सा नहीं है। कोई बदलाव नहीं किया गया।"
   },
   "budgets": {
     "notFound": "ID {{ id }} वाला बजट नहीं मिला",
@@ -243,6 +245,7 @@
     "csrfMissing": "CSRF टोकन अनुपस्थित है",
     "csrfInvalid": "अमान्य CSRF टोकन",
     "demoModeRestricted": "यह क्रिया डेमो मोड में उपलब्ध नहीं है।",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "सेवा तैयार नहीं है",
     "oauthProviderNotInitialized": "OAuth प्रदाता प्रारंभ नहीं किया गया",
     "invalidCurrencyCode": "अमान्य मुद्रा कोड: {{ code }}"

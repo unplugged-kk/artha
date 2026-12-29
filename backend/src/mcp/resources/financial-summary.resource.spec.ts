@@ -73,6 +73,57 @@ describe("McpFinancialSummaryResource", () => {
     expect(parsed.currentMonth.period).toBeDefined();
   });
 
+  it("serves ordinary numbers and keeps the legacy keys readable", async () => {
+    const ordinary = {
+      getOrdinarySummary: jest.fn().mockResolvedValue({
+        ordinaryIncome: 1000,
+        ordinaryExpenses: 250,
+        netOrdinaryCashFlow: 750,
+        unclassifiedCredits: 40,
+        grossMovement: 1290,
+        ordinaryTransactionCount: 3,
+        currency: "INR",
+        fxComplete: true,
+        missingCurrencies: [],
+        missingRatePairs: [],
+        convertedTotals: {
+          currency: "INR",
+          ordinaryIncome: 1000,
+          ordinaryExpenses: 250,
+          netOrdinaryCashFlow: 750,
+          unclassifiedCredits: 40,
+          grossMovement: 1290,
+        },
+        byCurrency: {},
+      }),
+    };
+    const withOrdinary = new McpFinancialSummaryResource(
+      accountsService as any,
+      analyticsService as any,
+      ordinary as any,
+    );
+    withOrdinary.register(server as any);
+    ctx.setUser({ userId: "u1", scopes: "read" });
+    accountsService.getSummary.mockResolvedValue({
+      totalAssets: 0,
+      totalLiabilities: 0,
+      netWorth: 0,
+    });
+
+    const result = await handler("artha://financial-summary", ctx);
+    const month = JSON.parse(result.contents[0].text).currentMonth;
+
+    expect(month.ordinaryIncome).toBe(1000);
+    expect(month.unclassifiedCredits).toBe(40);
+    expect(month.fxComplete).toBe(true);
+    // An older client keeps the same key names; the numbers are ordinary now.
+    expect(month.totalIncome).toBe(1000);
+    expect(month.totalExpenses).toBe(250);
+    expect(month.netCashFlow).toBe(750);
+    expect(month.transactionCount).toBe(3);
+    expect(analyticsService.getSummary).not.toHaveBeenCalled();
+  });
+
   it("excludes investment-linked cash transactions from the MCP summary", async () => {
     ctx.setUser({ userId: "u1", scopes: "read" });
     accountsService.getSummary.mockResolvedValue({

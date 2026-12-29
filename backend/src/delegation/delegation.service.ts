@@ -1075,8 +1075,10 @@ export class DelegationService {
       // New users and pure-delegate identities are owner-managed, so the
       // owner may set their password / send an invite.
       //
-      // "Pure delegate" means the row already exists solely as some other
-      // owner's delegate (a record in account_delegates.delegate_user_id).
+      // "Pure delegate" means the row already exists solely as a delegate
+      // (a record in account_delegates.delegate_user_id). If any of those
+      // records belongs to a different owner, the login is that owner's
+      // credential and this owner may only link the delegation.
       // A user that self-registered (passwordHash exists, not in any
       // delegate row) is a full account even if they have not created any
       // accounts yet -- their login is theirs, not ours to rotate. Without
@@ -1088,22 +1090,36 @@ export class DelegationService {
         if (delegateUser.oidcSubject || delegateUser.role === "admin") {
           mayManageCredentials = false;
         } else {
-          const [ownsAccounts, ownsDelegations, alreadyDelegate] =
-            await Promise.all([
-              manager.count(Account, {
-                where: { userId: delegateUser.id },
-              }),
-              manager.count(AccountDelegate, {
-                where: { ownerUserId: delegateUser.id },
-              }),
-              manager.count(AccountDelegate, {
-                where: { delegateUserId: delegateUser.id },
-              }),
-            ]);
+          const [
+            ownsAccounts,
+            ownsDelegations,
+            alreadyDelegate,
+            delegateOfOtherOwner,
+          ] = await Promise.all([
+            manager.count(Account, {
+              where: { userId: delegateUser.id },
+            }),
+            manager.count(AccountDelegate, {
+              where: { ownerUserId: delegateUser.id },
+            }),
+            manager.count(AccountDelegate, {
+              where: { delegateUserId: delegateUser.id },
+            }),
+            // Another owner provisioned (or will provision) this login, so
+            // this owner must not set or rotate it -- same rule as
+            // canOwnerResetDelegatePassword.
+            manager.count(AccountDelegate, {
+              where: {
+                delegateUserId: delegateUser.id,
+                ownerUserId: Not(ownerUserId),
+              },
+            }),
+          ]);
           const isPureDelegateRow = alreadyDelegate > 0;
           if (
             ownsAccounts > 0 ||
             ownsDelegations > 0 ||
+            delegateOfOtherOwner > 0 ||
             (!isPureDelegateRow && !!delegateUser.passwordHash)
           ) {
             mayManageCredentials = false;

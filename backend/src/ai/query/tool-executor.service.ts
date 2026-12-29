@@ -476,8 +476,14 @@ export class ToolExecutorService {
       };
     }
 
+    const fmtOpt = (n: number | null | undefined) =>
+      n === null || n === undefined ? "unavailable (incomplete FX)" : n.toFixed(2);
+    const fxWarning =
+      data.fxComplete === false
+        ? ` FX conversion incomplete${data.missingRatePairs?.length ? ` (missing rates: ${data.missingRatePairs.join(", ")})` : ""}; use per-currency buckets in byCurrency.`
+        : "";
     const summaryParts = [
-      `${data.transactionCount} transactions from ${startDate} to ${endDate}. Income: ${data.totalIncome.toFixed(2)}, Expenses: ${data.totalExpenses.toFixed(2)}, Net: ${data.netCashFlow.toFixed(2)}`,
+      `${data.transactionCount} transactions from ${startDate} to ${endDate}. Income: ${fmtOpt(data.totalIncome)}, Expenses: ${fmtOpt(data.totalExpenses)}, Net: ${fmtOpt(data.netCashFlow)}.${fxWarning}`.trim(),
     ];
     if (data.groupedBy !== "none") {
       summaryParts.push(`Grouped by ${data.groupedBy}.`);
@@ -2010,9 +2016,18 @@ export class ToolExecutorService {
       direction,
     });
 
+    const fmtComp = (n: number | null | undefined) =>
+      n === null || n === undefined ? "unavailable" : n.toFixed(2);
+    const signedComp = (n: number | null | undefined) =>
+      n === null || n === undefined
+        ? "unavailable"
+        : `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
+    const signedPct = (n: number | null | undefined) =>
+      n === null || n === undefined ? "unavailable" : `${n >= 0 ? "+" : ""}${n}%`;
+
     return {
       data,
-      summary: `Period 1 (${period1Start} to ${period1End}): ${data.period1.total.toFixed(2)}, Period 2 (${period2Start} to ${period2End}): ${data.period2.total.toFixed(2)}, Change: ${data.totalChange >= 0 ? "+" : ""}${data.totalChange.toFixed(2)} (${data.totalChangePercent >= 0 ? "+" : ""}${data.totalChangePercent}%)`,
+      summary: `Period 1 (${period1Start} to ${period1End}): ${fmtComp(data.period1.total)}, Period 2 (${period2Start} to ${period2End}): ${fmtComp(data.period2.total)}, Change: ${signedComp(data.totalChange)} (${signedPct(data.totalChangePercent)})`,
       sources: [
         {
           type: "comparison",

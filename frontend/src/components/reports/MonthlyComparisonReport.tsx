@@ -83,10 +83,11 @@ export function MonthlyComparisonReport() {
   const formatChartDate = useChartDateFormat();
   const chartRef = useRef<HTMLDivElement>(null);
   const [month, setMonth] = useState(getDefaultMonth);
-  const { data, isLoading, error, reload } = useReportData(
+  const { data: loaded, isLoading, error, reload } = useReportData(
     () => builtInReportsApi.getMonthlyComparison(month),
     [month],
   );
+  const data = isLoading || error ? null : loaded;
   const comparisonSort = useSortableTable<ComparisonSortField>(
     'reports.monthly-comparison.expenses.sort',
     { field: 'current', direction: 'desc' },
@@ -173,7 +174,7 @@ export function MonthlyComparisonReport() {
   })();
 
   if (error) {
-    return <ReportError onRetry={reload} />;
+    return <ReportError error={error} onRetry={reload} />;
   }
 
   if (isLoading) {

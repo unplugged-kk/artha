@@ -10,13 +10,19 @@ test.describe('Payee detail', () => {
   /** A payee with a few transactions in one account. */
   async function seedPayeeWithHistory(api: ApiClient) {
     const payee = await createPayee(api, { name: `Detail ${uniqueId()}` });
-    const account = await createAccount(api, { name: `Chequing ${uniqueId()}` });
+    // Match the fresh user's INR display currency so account totals appear
+    // without seeding an exchange rate the test is not about.
+    const account = await createAccount(api, {
+      name: `Chequing ${uniqueId()}`,
+      currencyCode: 'INR',
+    });
     for (const amount of [-25.5, -18.25, -42]) {
       await createTransaction(api, {
         accountId: account.id,
         payeeId: payee.id,
         payeeName: payee.name,
         amount,
+        currencyCode: 'INR',
       });
     }
     return { payee, account };

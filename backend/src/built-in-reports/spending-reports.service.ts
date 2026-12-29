@@ -1,8 +1,9 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { withScopedDb } from "../common/db/scoped-db";
 import { Category } from "../categories/entities/category.entity";
 import { Payee } from "../payees/entities/payee.entity";
+import { OrdinaryCashSummaryService } from "../transactions/ordinary-cash-summary.service";
 import {
   ReportCurrencyService,
   RawCategoryAggregate,
@@ -69,8 +70,8 @@ const NONZERO_AMOUNT = "COALESCE(ts.amount, t.amount) <> 0";
  * predicate excluded row by row) out of the breakdown now that credits are
  * read at all.
  */
-export function isNetSpending(total: number): boolean {
-  return total > 0;
+export function isNetSpending(total: number | null): boolean {
+  return total !== null && total > 0;
 }
 
 @Injectable()
@@ -78,6 +79,8 @@ export class SpendingReportsService {
   constructor(
     private dataSource: DataSource,
     private currencyService: ReportCurrencyService,
+    @Optional()
+    private readonly ordinaryCashSummaryService?: OrdinaryCashSummaryService,
   ) {}
 
   async getSpendingByCategory(
@@ -86,6 +89,41 @@ export class SpendingReportsService {
     endDate: string,
     rollupToParent: boolean = true,
   ): Promise<SpendingByCategoryResponse> {
+    if (this.ordinaryCashSummaryService) {
+      const res =
+        await this.ordinaryCashSummaryService.getOrdinaryCategoryBreakdown(
+          userId,
+          {
+            startDate,
+            endDate,
+            rollupToParent,
+            onlyExpenseCategories: true,
+          },
+        );
+      const data: CategorySpendingItem[] = res.categories
+        // Same row rule as the legacy path: a category whose refunds meet or
+        // exceed its spend was not spent in, and an unpriced (null) total is
+        // not a number to display -- the response says `fxComplete: false`.
+        .filter((c) => isNetSpending(c.netSpend))
+        .sort((a, b) => (b.netSpend ?? 0) - (a.netSpend ?? 0))
+        .slice(0, 15)
+        .map((c) => ({
+          categoryId: c.categoryId,
+          categoryName: c.categoryName,
+          color: c.color,
+          total: c.netSpend,
+        }));
+      return {
+        data,
+        totalSpending: res.totalSpending,
+        unclassifiedCredits: res.unclassifiedCredits,
+        currency: res.currency,
+        fxComplete: res.fxComplete,
+        missingCurrencies: res.missingCurrencies,
+        missingRatePairs: res.missingRatePairs,
+      };
+    }
+
     const defaultCurrency =
       await this.currencyService.getDefaultCurrency(userId);
     const rateMap = await this.currencyService.buildRateMap(defaultCurrency);
@@ -217,7 +255,9 @@ export class SpendingReportsService {
       .sort((a, b) => b.total - a.total)
       .slice(0, 15);
 
-    const totalSpending = sumMoney(data.map((item) => item.total));
+    const totalSpending = sumMoney(
+      data.map((item) => item.total).filter((total): total is number => total !== null),
+    );
 
     return {
       data,
@@ -230,6 +270,42 @@ export class SpendingReportsService {
     startDate: string | undefined,
     endDate: string,
   ): Promise<SpendingByPayeeResponse> {
+    if (this.ordinaryCashSummaryService) {
+      const res =
+        await this.ordinaryCashSummaryService.getOrdinaryPayeeBreakdown(
+          userId,
+          {
+            startDate,
+            endDate,
+            applyPrivacyThreshold: false,
+          },
+        );
+      const data: PayeeSpendingItem[] = res.payees
+        .filter(
+          (p) =>
+            p.outflows === null ||
+            p.credits === null ||
+            p.outflows > 0 ||
+            p.credits > 0,
+        )
+        .slice(0, 20)
+        .map((p) => ({
+          payeeId: p.payeeId,
+          payeeName: p.payeeName,
+          total: p.outflows,
+          credits: p.credits,
+        }));
+      return {
+        data,
+        totalSpending: res.totalOutflows,
+        totalCredits: res.totalCredits,
+        currency: res.currency,
+        fxComplete: res.fxComplete,
+        missingCurrencies: res.missingCurrencies,
+        missingRatePairs: res.missingRatePairs,
+      };
+    }
+
     const defaultCurrency =
       await this.currencyService.getDefaultCurrency(userId);
     const rateMap = await this.currencyService.buildRateMap(defaultCurrency);
@@ -317,7 +393,9 @@ export class SpendingReportsService {
       .sort((a, b) => b.total - a.total)
       .slice(0, 20);
 
-    const totalSpending = sumMoney(data.map((item) => item.total));
+    const totalSpending = sumMoney(
+      data.map((item) => item.total).filter((total): total is number => total !== null),
+    );
 
     return {
       data,
@@ -330,6 +408,26 @@ export class SpendingReportsService {
     startDate: string | undefined,
     endDate: string,
   ): Promise<MonthlySpendingTrendResponse> {
+    if (this.ordinaryCashSummaryService) {
+      const result =
+        await this.ordinaryCashSummaryService.getOrdinaryMonthlyCategoryBreakdown(
+          userId,
+          { startDate, endDate },
+        );
+      return {
+        data: result.data.map((month) => ({
+          ...month,
+          categories: month.categories.map((category) => ({
+            ...category,
+          })),
+        })),
+        currency: result.currency,
+        fxComplete: result.fxComplete,
+        missingCurrencies: result.missingCurrencies,
+        missingRatePairs: result.missingRatePairs,
+      };
+    }
+
     const defaultCurrency =
       await this.currencyService.getDefaultCurrency(userId);
     const rateMap = await this.currencyService.buildRateMap(defaultCurrency);
@@ -479,12 +577,15 @@ export class SpendingReportsService {
           },
         );
 
-        const totalSpending = sumMoney(categories.map((cat) => cat.total));
+        const categoryTotals = categories.map((cat) => cat.total);
+        const totalSpending = categoryTotals.some((total) => total === null)
+          ? null
+          : sumMoney(categoryTotals.filter((total): total is number => total !== null));
 
         return {
           month,
           categories,
-          totalSpending: roundMoney(totalSpending),
+          totalSpending: totalSpending === null ? null : roundMoney(totalSpending),
         };
       });
 

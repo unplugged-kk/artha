@@ -44,7 +44,6 @@ import { getErrorMessage } from '@/lib/errors';
 import { createLogger } from '@/lib/logger';
 import {
   buildDisplayCurrencyStrategy,
-  summarizeInDisplayCurrency,
   aggregateGroupedTotals,
 } from '@/components/transactions/widget-shared';
 import type { Category, CategoryDetail, UpdateCategoryData } from '@/types/category';
@@ -53,8 +52,8 @@ import type { Tag } from '@/types/tag';
 import type {
   GroupedTotal,
   MonthlyTotal,
-  TransactionSummary,
 } from '@/types/transaction';
+import type { OrdinarySummary } from '@/lib/transactions';
 import type { CategoryPeriodTotals } from '@/components/categories/detail/CategorySummaryCards';
 
 const logger = createLogger('CategoryDetail');
@@ -103,9 +102,9 @@ const SCHEDULED_LIMIT = 5;
 
 /** The analytics the page composes from the generic, category-filterable endpoints. */
 interface CategoryAnalytics {
-  lifetimeSummary: TransactionSummary | null;
-  thisYearSummary: TransactionSummary | null;
-  lastYearSummary: TransactionSummary | null;
+  lifetimeSummary: OrdinarySummary | null;
+  thisYearSummary: OrdinarySummary | null;
+  lastYearSummary: OrdinarySummary | null;
   monthlyTotals: MonthlyTotal[];
   /** Trailing 12 months, the default range for the Top Payees panel. */
   payeeTotals: GroupedTotal[];
@@ -203,19 +202,19 @@ function CategoryDetailContent() {
         payeeTotalsAllTime,
         categoryTotalsAllTime,
       ] = await Promise.all([
-        transactionsApi.getSummary({ categoryIds: [requestedId] }).catch((err) => {
+        transactionsApi.getOrdinarySummary({ categoryIds: [requestedId] }).catch((err) => {
           logger.error(err);
           return null;
         }),
         transactionsApi
-          .getSummary({
+          .getOrdinarySummary({
             categoryIds: [requestedId],
             startDate: thisYearStart,
             endDate: today,
           })
           .catch(() => null),
         transactionsApi
-          .getSummary({
+          .getOrdinarySummary({
             categoryIds: [requestedId],
             startDate: lastYearStart,
             endDate: lastYearSameDate,
@@ -325,20 +324,28 @@ function CategoryDetailContent() {
   const currencyStrategy = useMemo(
     () =>
       buildDisplayCurrencyStrategy(
-        analytics?.lifetimeSummary ?? null,
+        null,
         defaultCurrency,
         convertToDefault,
       ),
-    [analytics?.lifetimeSummary, defaultCurrency, convertToDefault],
+    [defaultCurrency, convertToDefault],
   );
 
   const isMultiCurrency =
     Object.keys(analytics?.lifetimeSummary?.byCurrency ?? {}).length > 1;
 
   const toTotals = useCallback(
-    (summary: TransactionSummary | null): CategoryPeriodTotals | null =>
-      summary ? summarizeInDisplayCurrency(summary, currencyStrategy) : null,
-    [currencyStrategy],
+    (summary: OrdinarySummary | null): CategoryPeriodTotals | null => {
+      if (!summary) return null;
+      return {
+        headline: detail?.category.isIncome ? summary.ordinaryIncome : summary.ordinaryExpenses,
+        currency: summary.currency,
+        grossMovement: summary.grossMovement ?? null,
+        ordinaryTransactionCount: summary.ordinaryTransactionCount,
+        missingRatePairs: summary.missingRatePairs,
+      };
+    },
+    [detail?.category.isIncome],
   );
 
   const lifetimeTotals = useMemo(

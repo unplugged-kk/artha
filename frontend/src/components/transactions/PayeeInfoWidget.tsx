@@ -11,8 +11,9 @@ import {
 import { Payee, PayeeAlias } from '@/types/payee';
 import { Category } from '@/types/category';
 import { ScheduledTransaction } from '@/types/scheduled-transaction';
-import { GroupedTotal, TransactionSummary } from '@/types/transaction';
-import { transactionsApi } from '@/lib/transactions';
+import { GroupedTotal } from '@/types/transaction';
+import { transactionsApi, type OrdinaryPayeeSummary } from '@/lib/transactions';
+import { sumMoney } from '@/lib/format';
 import { payeesApi } from '@/lib/payees';
 import { getNextScheduled } from '@/lib/scheduled-utils';
 import { UnknownAmount } from '@/components/ui/UnknownAmount';
@@ -21,13 +22,11 @@ import { useNumberFormat } from '@/hooks/useNumberFormat';
 import { useDateFormat } from '@/hooks/useDateFormat';
 import { useExchangeRates } from '@/hooks/useExchangeRates';
 import { InfoTooltip } from '@/components/ui/InfoTooltip';
-import { PartialTotal } from '@/components/ui/PartialTotal';
 import { PayeeLogo } from '@/components/payees/PayeeLogo';
 import { createLogger } from '@/lib/logger';
 import {
   WidgetFilterParams,
   buildDisplayCurrencyStrategy,
-  summarizeInDisplayCurrency,
   aggregateGroupedTotals,
 } from './widget-shared';
 
@@ -69,12 +68,13 @@ export function PayeeInfoWidget({
   onCategoryClick,
 }: PayeeInfoWidgetProps) {
   const t = useTranslations('transactions');
+  const tBills = useTranslations('bills');
   const router = useRouter();
   const { formatCurrency } = useNumberFormat();
   const { formatDate } = useDateFormat();
   const { convertToDefault, defaultCurrency } = useExchangeRates();
 
-  const [summary, setSummary] = useState<TransactionSummary | null>(null);
+  const [summaryResult, setSummaryResult] = useState<{ key: string; value: OrdinaryPayeeSummary | null } | null>(null);
   const [topCategories, setTopCategories] = useState<GroupedTotal[]>([]);
   const [recurring, setRecurring] = useState<{ cadence: string; amount: number } | null>(null);
   const [aliases, setAliases] = useState<PayeeAlias[]>([]);
@@ -83,6 +83,8 @@ export function PayeeInfoWidget({
   // Refetch when the payee or any surrounding filter changes; the params
   // object is rebuilt every render, so key the effect on its serialization.
   const filterKey = JSON.stringify(filterParams);
+  const summaryKey = JSON.stringify([payee.id, filterKey, refreshKey]);
+  const summary = summaryResult?.key === summaryKey ? summaryResult.value : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -99,7 +101,7 @@ export function PayeeInfoWidget({
       setIsLoading(true);
       const [summaryResult, groupedResult, recurringResult, aliasesResult] = await Promise.all([
         transactionsApi
-          .getSummary({ ...params, payeeIds: [payee.id] })
+          .getOrdinaryPayeeSummary({ ...params, payeeIds: [payee.id] })
           .catch((error) => {
             logger.error(error);
             return null;
@@ -120,7 +122,7 @@ export function PayeeInfoWidget({
         payeesApi.getAliases(payee.id).catch(() => [] as PayeeAlias[]),
       ]);
       if (cancelled) return;
-      setSummary(summaryResult);
+      setSummaryResult({ key: summaryKey, value: summaryResult });
       setTopCategories(groupedResult);
       // A payee can produce one row per category; the row with the most
       // observations is the payee's dominant cadence.
@@ -135,7 +137,7 @@ export function PayeeInfoWidget({
     return () => {
       cancelled = true;
     };
-  }, [payee.id, filterKey, refreshKey]);
+  }, [payee.id, filterKey, summaryKey]);
 
   const nextBill = useMemo(
     () =>
@@ -147,13 +149,8 @@ export function PayeeInfoWidget({
   );
 
   const currencyStrategy = useMemo(
-    () => buildDisplayCurrencyStrategy(summary, defaultCurrency, convertToDefault),
-    [summary, defaultCurrency, convertToDefault],
-  );
-
-  const totals = useMemo(
-    () => (summary ? summarizeInDisplayCurrency(summary, currencyStrategy) : null),
-    [summary, currencyStrategy],
+    () => buildDisplayCurrencyStrategy(null, defaultCurrency, convertToDefault),
+    [defaultCurrency, convertToDefault],
   );
 
   const categoryLabelMap = useMemo(() => buildCategoryLabelMap(categories), [categories]);
@@ -163,19 +160,14 @@ export function PayeeInfoWidget({
     [topCategories, currencyStrategy],
   );
 
-  const transactionCount = summary?.transactionCount ?? 0;
-  // Average over the transactions the figures actually sum, not the full count
-  // (which includes transactions excluded for want of a rate).
-  const averageAmount =
-    totals && totals.includedTransactionCount > 0
-      ? (totals.income + totals.expenses) / totals.includedTransactionCount
-      : null;
-  // A currency bucket with no rate is excluded from the summary figures, so each
-  // headline is marked partial rather than presented as the complete total.
-  const summaryMarker = {
-    missingCurrencies: totals?.missingCurrencies ?? [],
-    excludedCount: totals?.excludedTransactionCount ?? 0,
-  };
+  const selectedPayee = summary?.payees.find((row) => row.payeeId === payee.id);
+  const transactionCount = selectedPayee?.transactionCount ?? 0;
+  const credits = summary?.totalCredits ?? null;
+  const spent = summary?.totalOutflows ?? null;
+  const net = credits !== null && spent !== null ? sumMoney([credits, -spent]) : null;
+  const averageAmount = credits !== null && spent !== null && transactionCount > 0
+    ? sumMoney([credits, spent]) / transactionCount
+    : null;
   // The label map wins over the relation's own name: it carries the parent
   // ("Utilities: Hydro"), and the relation only ever holds the leaf, which is
   // ambiguous when several parents own a category of the same name.
@@ -235,14 +227,13 @@ export function PayeeInfoWidget({
       <div className="mb-4">
         <p className="text-sm text-gray-500 dark:text-gray-400">{t('payeeWidget.totalSpent')}</p>
         <p className="text-2xl font-bold text-red-600 dark:text-red-400">
-          {totals ? (
-            <PartialTotal total={{ value: totals.expenses, ...summaryMarker }} displayCurrency={currencyStrategy.displayCurrency}>
-              {formatCurrency(totals.expenses, currencyStrategy.displayCurrency)}
-            </PartialTotal>
-          ) : (
-            '—'
-          )}
+          {spent !== null && summary ? formatCurrency(spent, summary.currency) : '—'}
         </p>
+        {summary?.fxComplete === false && (
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            {tBills('page.summaryNetMissingRates', { currencies: summary.missingRatePairs.join(', ') })}
+          </p>
+        )}
         {recurring && (
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400 flex items-center">
             {t('payeeWidget.recurring', {
@@ -291,23 +282,19 @@ export function PayeeInfoWidget({
       )}
 
       <dl className="space-y-2 text-sm mb-4">
-        {totals && totals.income > 0 && (
+        {summary && credits !== null && credits > 0 && (
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-gray-500 dark:text-gray-400">{t('payeeWidget.income')}</dt>
             <dd className="text-green-600 dark:text-green-400 text-right">
-              <PartialTotal total={{ value: totals.income, ...summaryMarker }} displayCurrency={currencyStrategy.displayCurrency}>
-                {formatCurrency(totals.income, currencyStrategy.displayCurrency)}
-              </PartialTotal>
+              {formatCurrency(credits, summary.currency)}
             </dd>
           </div>
         )}
-        {totals && totals.income > 0 && (
+        {summary && credits !== null && credits > 0 && net !== null && (
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-gray-500 dark:text-gray-400">{t('payeeWidget.net')}</dt>
             <dd className="text-gray-900 dark:text-gray-100 text-right">
-              <PartialTotal total={{ value: totals.net, ...summaryMarker }} displayCurrency={currencyStrategy.displayCurrency}>
-                {formatCurrency(totals.net, currencyStrategy.displayCurrency)}
-              </PartialTotal>
+              {formatCurrency(net, summary.currency)}
             </dd>
           </div>
         )}
@@ -315,21 +302,19 @@ export function PayeeInfoWidget({
           <dt className="text-gray-500 dark:text-gray-400">{t('payeeWidget.transactions')}</dt>
           <dd className="text-gray-900 dark:text-gray-100 text-right">{transactionCount}</dd>
         </div>
-        {averageAmount !== null && (
+        {summary && averageAmount !== null && (
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-gray-500 dark:text-gray-400">{t('payeeWidget.averageAmount')}</dt>
             <dd className="text-gray-900 dark:text-gray-100 text-right">
-              <PartialTotal total={{ value: averageAmount, ...summaryMarker }} displayCurrency={currencyStrategy.displayCurrency}>
-                {formatCurrency(averageAmount, currencyStrategy.displayCurrency)}
-              </PartialTotal>
+              {formatCurrency(averageAmount, summary.currency)}
             </dd>
           </div>
         )}
-        {summary?.lastTransactionDate && (
+        {selectedPayee?.lastTransactionDate && (
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-gray-500 dark:text-gray-400">{t('payeeWidget.lastTransaction')}</dt>
             <dd className="text-gray-900 dark:text-gray-100 text-right">
-              {formatDate(summary.lastTransactionDate)}
+              {formatDate(selectedPayee.lastTransactionDate)}
             </dd>
           </div>
         )}

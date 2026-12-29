@@ -268,6 +268,10 @@ export class BackupRestoreService {
           .withMaintenanceLease(userId, "backup restore", () =>
             withPreserveTimestamps(() =>
               withScopedDb(this.dataSource, async (manager) => {
+                // Phase 0: refuse references to rows outside the backup (another
+                // user's data) before anything is deleted.
+                await this.db.assertReferencesStayInBackup(manager, data);
+
                 // Phase 1: Delete all existing user data (same order as deleteData in users.service)
                 await this.db.deleteAllUserData(userId, manager);
 

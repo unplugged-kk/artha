@@ -1,11 +1,17 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@/test/render';
 import { ReportError } from './ReportError';
+import { IncompleteReportFx } from '@/lib/report-fx';
 
 describe('ReportError', () => {
   it('renders a default message', () => {
     render(<ReportError />);
     expect(screen.getByText(/failed to load report data/i)).toBeInTheDocument();
+  });
+
+  it('names a missing exchange-rate pair without showing an empty report', () => {
+    render(<ReportError error={new IncompleteReportFx(['USD->CAD'])} />);
+    expect(screen.getByText(/USD->CAD/)).toBeInTheDocument();
   });
 
   it('renders a custom message', () => {

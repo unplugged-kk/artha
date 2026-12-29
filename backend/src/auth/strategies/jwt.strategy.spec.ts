@@ -95,6 +95,32 @@ describe("JwtStrategy", () => {
     });
   });
 
+  describe("placeholder JWT_SECRET", () => {
+    const build = (secret: string) => () =>
+      new JwtStrategy(
+        { get: jest.fn().mockReturnValue(secret) } as any,
+        authService as any,
+        delegationService as any,
+      );
+
+    it.each([
+      "your-super-secret-jwt-key-change-in-production",
+      "CHANGE-ME-please-generate-a-real-secret-value",
+      "changeme-changeme-changeme-changeme-changeme",
+    ])("refuses to start with %s", (secret) => {
+      expect(build(secret)).toThrow(
+        "JWT_SECRET is still the example placeholder",
+      );
+    });
+
+    it.each([
+      "test-jwt-secret-for-ci-minimum-32-characters-long",
+      "test-jwt-secret-for-spec-32-characters-min",
+    ])("accepts the CI/test secret %s", (secret) => {
+      expect(build(secret)).not.toThrow();
+    });
+  });
+
   describe("validate", () => {
     it("rejects 2fa_pending tokens", async () => {
       const payload = { sub: USER_ID, type: "2fa_pending" };

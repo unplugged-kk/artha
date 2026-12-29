@@ -37,17 +37,27 @@ export interface MonthlyCategorySpending {
   categoryId: string | null;
   categoryName: string;
   color: string | null;
-  total: number;
+  total: number | null;
+  fxComplete?: boolean;
+  missingCurrencies?: string[];
+  missingRatePairs?: string[];
 }
 
 export interface MonthlySpendingItem {
   month: string;
   categories: MonthlyCategorySpending[];
-  totalSpending: number;
+  totalSpending: number | null;
+  fxComplete?: boolean;
+  missingCurrencies?: string[];
+  missingRatePairs?: string[];
 }
 
 export interface MonthlySpendingTrendResponse {
   data: MonthlySpendingItem[];
+  currency?: string;
+  fxComplete?: boolean;
+  missingCurrencies?: string[];
+  missingRatePairs?: string[];
 }
 
 export interface MonthlyIncomeExpenseItem {

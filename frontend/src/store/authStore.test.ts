@@ -15,6 +15,17 @@ vi.mock('@/lib/auth', () => ({
   },
 }));
 
+// Rehydration also fetches delegation contexts. Unmocked, that is a real
+// request to localhost:3000: anything listening there (a local dev backend)
+// answers 401, the api interceptor logs the store out, and the 502/network
+// tests fail depending on the machine they run on.
+const getContextsMock = vi.fn();
+vi.mock('@/lib/delegation', () => ({
+  delegationApi: {
+    getContexts: getContextsMock,
+  },
+}));
+
 const clearShareInboxMock = vi.fn();
 vi.mock('@/lib/share-inbox', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/share-inbox')>()),
@@ -24,6 +35,7 @@ vi.mock('@/lib/share-inbox', async (importOriginal) => ({
 describe('authStore', () => {
   beforeEach(() => {
     rehydrateGetProfileMock.mockReset();
+    getContextsMock.mockReset().mockResolvedValue(null);
     // Reset store to initial state
     useAuthStore.setState({
       user: null,
@@ -77,6 +89,31 @@ describe('authStore', () => {
       expect(state.isAuthenticated).toBe(false);
       expect(state.error).toBeNull();
       expect(state.isLoading).toBe(false);
+    });
+
+    it('navigates to a provider logoutUrl after clearing state', () => {
+      const assign = vi.fn();
+      const originalLocation = window.location;
+      Object.defineProperty(window, 'location', {
+        value: { ...originalLocation, assign },
+        writable: true,
+        configurable: true,
+      });
+      try {
+        useAuthStore.getState().login(mockUser, 'httpOnly');
+        expect(useAuthStore.getState().logout('https://idp.example/v2/logout')).toBe(true);
+        expect(useAuthStore.getState().isAuthenticated).toBe(false);
+        expect(assign).toHaveBeenCalledWith('https://idp.example/v2/logout');
+
+        expect(useAuthStore.getState().logout()).toBe(false);
+        expect(assign).toHaveBeenCalledTimes(1);
+      } finally {
+        Object.defineProperty(window, 'location', {
+          value: originalLocation,
+          writable: true,
+          configurable: true,
+        });
+      }
     });
 
     it('clears persisted AI chat history so it does not leak across accounts', () => {

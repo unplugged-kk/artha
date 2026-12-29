@@ -62,7 +62,7 @@ export function CashFlowReport() {
 
   const { start: rangeStart, end: rangeEnd } = resolvedRange;
 
-  const { data: response, isLoading, error, reload } = useReportData(
+  const { data: loaded, isLoading, error, reload } = useReportData(
     async () => {
       if (!isValid) return null;
       const params = { startDate: rangeStart || undefined, endDate: rangeEnd };
@@ -77,6 +77,7 @@ export function CashFlowReport() {
     },
     [isValid, rangeStart, rangeEnd],
   );
+  const response = isLoading || error ? null : loaded;
 
   // Map monthly data. `name` must be unique across the dataset (used as
   // the XAxis category key); a non-unique value like "May" causes Recharts
@@ -272,7 +273,7 @@ export function CashFlowReport() {
       </div>
 
       {error ? (
-        <ReportError onRetry={reload} />
+        <ReportError error={error} onRetry={reload} />
       ) : isLoading ? (
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow dark:shadow-gray-700/50 p-6">
           <div className="space-y-4">

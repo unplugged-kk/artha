@@ -302,7 +302,9 @@ describe("BuiltInReportsService", () => {
       );
 
       expect(result.data).toHaveLength(15);
-      expect(result.data[0].total).toBeGreaterThanOrEqual(result.data[1].total);
+      expect(result.data[0].total ?? 0).toBeGreaterThanOrEqual(
+        result.data[1].total ?? 0,
+      );
     });
 
     it("uses default currency USD when user preference not found", async () => {
@@ -459,7 +461,9 @@ describe("BuiltInReportsService", () => {
       );
 
       expect(result.data).toHaveLength(20);
-      expect(result.data[0].total).toBeGreaterThanOrEqual(result.data[1].total);
+      expect(result.data[0].total ?? 0).toBeGreaterThanOrEqual(
+        result.data[1].total ?? 0,
+      );
     });
 
     it("skips payee lookup when no payee_ids in results", async () => {

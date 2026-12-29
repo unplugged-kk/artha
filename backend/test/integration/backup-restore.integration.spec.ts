@@ -1185,6 +1185,48 @@ describe("Backup export/restore round-trip (integration)", () => {
       ).toEqual(before.balances);
     });
 
+    it("refuses an archive whose rows reference another user's data, changing nothing", async () => {
+      const attacker = await createTestUserDirect(dataSource, {
+        email: "x-a@example.com",
+      });
+      const victim = await createTestUserDirect(dataSource, {
+        email: "x-v@example.com",
+      });
+      await seedUserData(attacker.id);
+      await seedPrior(victim.id);
+      const [{ id: victimTxId }] = await dataSource.query(
+        `SELECT id FROM transactions WHERE user_id = $1`,
+        [victim.id],
+      );
+      const attackerAccounts = await countRows("accounts", attacker.id);
+      const { buffer } = await withUserContext(attacker.id, () =>
+        service.exportToBuffer(attacker.id),
+      );
+      // Re-parent one of the attacker's splits onto the victim's transaction.
+      const crafted = rewrite(buffer, (doc) => {
+        doc.transaction_splits = doc.transaction_splits.map((row, i) =>
+          i === 0 ? { ...(row as object), transaction_id: victimTxId } : row,
+        );
+      });
+
+      await expect(
+        withUserContext(attacker.id, () =>
+          service.restoreData(attacker.id, {
+            compressedData: crafted,
+            password: PASSWORD,
+          }),
+        ),
+      ).rejects.toThrow(/transaction_splits\.transaction_id/);
+
+      expect(
+        await dataSource.query(
+          `SELECT id FROM transaction_splits WHERE transaction_id = $1`,
+          [victimTxId],
+        ),
+      ).toEqual([]);
+      expect(await countRows("accounts", attacker.id)).toBe(attackerAccounts);
+    });
+
     it("refuses a truncated archive before touching the account", async () => {
       const userA = await createTestUserDirect(dataSource, {
         email: "t-a@example.com",

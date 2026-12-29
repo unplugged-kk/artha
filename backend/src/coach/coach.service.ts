@@ -1,9 +1,10 @@
-import { BadRequestException, Injectable, Logger } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, Optional } from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { withScopedDb } from "../common/db/scoped-db";
 import { UserPreference } from "../users/entities/user-preference.entity";
 import { preferredCurrency } from "../common/default-currency.util";
 import { TransactionAnalyticsService } from "../transactions/transaction-analytics.service";
+import { OrdinaryCashSummaryService } from "../transactions/ordinary-cash-summary.service";
 import { BudgetReportsService } from "../budgets/budget-reports.service";
 import { NetWorthService } from "../net-worth/net-worth.service";
 import { AiService } from "../ai/ai.service";
@@ -63,6 +64,8 @@ export class CoachService {
     private readonly budgetReports: BudgetReportsService,
     private readonly netWorth: NetWorthService,
     private readonly ai: AiService,
+    @Optional()
+    private readonly ordinaryCashSummaryService?: OrdinaryCashSummaryService,
   ) {}
 
   /** Deterministic figures only: no provider call, no cost. */
@@ -76,24 +79,38 @@ export class CoachService {
     );
     const currency = preferredCurrency(prefs);
 
-    const summary = await this.analytics.getSummary(
-      userId,
-      undefined,
-      start,
-      asOf,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      true,
-      true,
-    );
+    const summary = this.ordinaryCashSummaryService
+      ? await this.ordinaryCashSummaryService.getOrdinarySummary(userId, {
+          startDate: start,
+          endDate: asOf,
+        })
+      : await this.analytics.getSummary(
+          userId,
+          undefined,
+          start,
+          asOf,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          true,
+          true,
+        );
     const mine = summary.byCurrency[currency];
+    const bucketIncome = (
+      b: (typeof summary.byCurrency)[string] | undefined,
+    ): number =>
+      b ? ("ordinaryIncome" in b ? b.ordinaryIncome : b.totalIncome) : 0;
+    const bucketExpenses = (
+      b: (typeof summary.byCurrency)[string] | undefined,
+    ): number =>
+      b ? ("ordinaryExpenses" in b ? b.ordinaryExpenses : b.totalExpenses) : 0;
     const excludedCurrencies = Object.entries(summary.byCurrency)
       .filter(
         ([code, v]) =>
-          code !== currency && (v.totalIncome > 0 || v.totalExpenses > 0),
+          code !== currency &&
+          (bucketIncome(v) > 0 || bucketExpenses(v) > 0),
       )
       .map(([code]) => code)
       .sort();
@@ -119,8 +136,8 @@ export class CoachService {
       period: { start, end: asOf },
       currency,
       metrics: computeCoachMetrics({
-        income: mine?.totalIncome ?? 0,
-        spending: mine?.totalExpenses ?? 0,
+        income: bucketIncome(mine),
+        spending: bucketExpenses(mine),
         budgeted,
         budgetSpent,
         netWorthStart: complete && prev ? prev.netWorth : null,

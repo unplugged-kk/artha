@@ -15,7 +15,9 @@ test.describe('Two-factor authentication', () => {
     const { secret } = await api.post<{ secret: string }>('/auth/2fa/setup', {
       currentPassword: password,
     });
-    await api.post('/auth/2fa/confirm-setup', { code: generateTotp(secret) });
+    await api.post('/auth/2fa/confirm-setup', {
+      code: await generateTotp(secret),
+    });
     return secret;
   }
 
@@ -65,7 +67,7 @@ test.describe('Two-factor authentication', () => {
     await page.getByRole('button', { name: 'Disable 2FA' }).click();
 
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Verification Code').fill(generateTotp(secret));
+    await dialog.getByLabel('Verification Code').fill(await generateTotp(secret));
     await dialog.getByRole('button', { name: 'Disable 2FA' }).click();
 
     // Back to the disabled state -- the enable affordance returns.

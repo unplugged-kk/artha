@@ -129,14 +129,15 @@
     "invalidOrExpiredEmailVerificationToken": "Ungültiger oder abgelaufener Bestätigungslink",
     "oidcNoSubject": "OIDC-Anbieter hat keinen Subject-Bezeichner zurückgegeben",
     "registrationDisabled": "Die Registrierung neuer Konten ist deaktiviert.",
-    "invalidOrExpiredLinkToken": "Ungültiger oder abgelaufener Verknüpfungs-Token",
-    "linkTokenExpired": "Verknüpfungs-Token ist abgelaufen",
+    "oidcAccountExists": "Es gibt bereits ein Konto mit dieser E-Mail-Adresse. Melden Sie sich dort an und verknüpfen Sie diese Anmeldemethode in den Einstellungen.",
+    "identityNotFound": "Anmeldemethode nicht gefunden",
+    "lastSignInMethod": "Sie können Ihre einzige Anmeldemethode nicht entfernen.",
     "localAuthDisabled": "Lokale Authentifizierung ist deaktiviert. Bitte melden Sie sich mit OIDC an.",
     "localAuthDisabledShort": "Lokale Authentifizierung ist deaktiviert.",
     "oidcNotConfigured": "OIDC-Authentifizierung ist nicht konfiguriert",
+    "oidcUnknownConnection": "Unbekannte Anmeldemethode",
     "userNotFoundOrInactive": "Benutzer nicht gefunden oder inaktiv",
     "noRefreshTokenProvided": "Kein Refresh-Token angegeben",
-    "missingLinkToken": "Verknüpfungs-Token fehlt",
     "maxTokensExceeded": "Maximal {{ MAX_TOKENS_PER_USER }} aktive Token pro Benutzer",
     "invalidTokenFormat": "Ungültiges Token-Format",
     "invalidToken": "Ungültiger Token",
@@ -210,7 +211,8 @@
     "restoreQueueWaitTimeout": "Zeitüberschreitung beim Warten auf Wiederherstellungskapazität: Eine andere Wiederherstellung läuft noch. Versuchen Sie es in einem Moment erneut.",
     "restoreTicketUnavailable": "Diese Instanz kann Wiederherstellungs-Uploads nicht autorisieren.",
     "invalidNotificationFields": "Ungültige Benachrichtigung in der Sicherung: Der Titel muss Text sein; Ziel und Deduplizierungsschlüssel müssen Text oder null sein",
-    "rowsNotRestored": "Die Sicherung konnte nicht wiederhergestellt werden: {{ declined }} von {{ total }} Zeilen in {{ table }} stehen miteinander oder mit vorhandenen Daten in Konflikt. Es wurde nichts geändert."
+    "rowsNotRestored": "Die Sicherung konnte nicht wiederhergestellt werden: {{ declined }} von {{ total }} Zeilen in {{ table }} stehen miteinander oder mit vorhandenen Daten in Konflikt. Es wurde nichts geändert.",
+    "referenceOutsideBackup": "Die Sicherung konnte nicht wiederhergestellt werden: {{ table }}.{{ column }} verweist auf eine Zeile, die nicht Teil dieser Sicherung ist. Es wurde nichts geändert."
   },
   "budgets": {
     "notFound": "Budget mit ID {{ id }} nicht gefunden",
@@ -243,6 +245,7 @@
     "csrfMissing": "CSRF-Token fehlt",
     "csrfInvalid": "Ungültiger CSRF-Token",
     "demoModeRestricted": "Diese Aktion ist im Demo-Modus nicht verfügbar.",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "Dienst nicht bereit",
     "oauthProviderNotInitialized": "OAuth-Anbieter nicht initialisiert",
     "invalidCurrencyCode": "Ungültiger Währungscode: {{ code }}"

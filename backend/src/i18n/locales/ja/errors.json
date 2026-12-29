@@ -129,14 +129,15 @@
     "invalidOrExpiredEmailVerificationToken": "無効または期限切れの確認リンクです",
     "oidcNoSubject": "OIDCプロバイダーがサブジェクト識別子を返しませんでした",
     "registrationDisabled": "新しいアカウント登録は無効になっています。",
-    "invalidOrExpiredLinkToken": "無効または期限切れのリンクトークンです",
-    "linkTokenExpired": "リンクトークンの有効期限が切れています",
+    "oidcAccountExists": "このメールアドレスのアカウントは既に存在します。そのアカウントにサインインし、設定でこのサインイン方法をリンクしてください。",
+    "identityNotFound": "サインイン方法が見つかりません",
+    "lastSignInMethod": "唯一のサインイン方法は削除できません。",
     "localAuthDisabled": "ローカル認証が無効になっています。OIDCを使用してサインインしてください。",
     "localAuthDisabledShort": "ローカル認証が無効になっています。",
     "oidcNotConfigured": "OIDC認証が設定されていません",
+    "oidcUnknownConnection": "不明なサインイン方法です",
     "userNotFoundOrInactive": "ユーザーが見つからないか、非アクティブです",
     "noRefreshTokenProvided": "リフレッシュトークンが提供されていません",
-    "missingLinkToken": "リンクトークンがありません",
     "maxTokensExceeded": "ユーザーあたり最大 {{ MAX_TOKENS_PER_USER }} 件のアクティブトークン",
     "invalidTokenFormat": "無効なトークン形式です",
     "invalidToken": "無効なトークンです",
@@ -210,7 +211,8 @@
     "restoreQueueWaitTimeout": "復元処理の空き待ちがタイムアウトしました。別の復元がまだ実行中です。しばらくしてからもう一度お試しください。",
     "restoreTicketUnavailable": "このデプロイでは復元のアップロードを承認できません。",
     "invalidNotificationFields": "バックアップの通知が無効です。タイトルは文字列、リンク先と重複排除キーは文字列または null である必要があります",
-    "rowsNotRestored": "バックアップを復元できませんでした。{{ table }} の {{ total }} 行中 {{ declined }} 行が互いに、または既存のデータと競合しています。変更は行われていません。"
+    "rowsNotRestored": "バックアップを復元できませんでした。{{ table }} の {{ total }} 行中 {{ declined }} 行が互いに、または既存のデータと競合しています。変更は行われていません。",
+    "referenceOutsideBackup": "バックアップを復元できませんでした。{{ table }}.{{ column }} がこのバックアップに含まれていない行を参照しています。変更は行われていません。"
   },
   "budgets": {
     "notFound": "ID {{ id }} の予算が見つかりません",
@@ -243,6 +245,7 @@
     "csrfMissing": "CSRFトークンがありません",
     "csrfInvalid": "無効なCSRFトークンです",
     "demoModeRestricted": "このアクションはデモモードでは使用できません。",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "サービスが準備できていません",
     "oauthProviderNotInitialized": "OAuthプロバイダーが初期化されていません",
     "invalidCurrencyCode": "無効な通貨コード: {{ code }}"

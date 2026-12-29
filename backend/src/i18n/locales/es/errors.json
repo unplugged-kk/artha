@@ -129,14 +129,15 @@
     "invalidOrExpiredEmailVerificationToken": "Enlace de verificación no válido o caducado",
     "oidcNoSubject": "El proveedor OIDC no devolvió un identificador de sujeto",
     "registrationDisabled": "El registro de nuevas cuentas está deshabilitado.",
-    "invalidOrExpiredLinkToken": "Token de enlace no válido o caducado",
-    "linkTokenExpired": "El token de enlace ha caducado",
+    "oidcAccountExists": "Ya existe una cuenta con este correo electrónico. Inicia sesión en ella y vincula este método de inicio de sesión en Configuración.",
+    "identityNotFound": "Método de inicio de sesión no encontrado",
+    "lastSignInMethod": "No puedes eliminar tu única forma de iniciar sesión.",
     "localAuthDisabled": "La autenticación local está deshabilitada. Usa OIDC para iniciar sesión.",
     "localAuthDisabledShort": "La autenticación local está deshabilitada.",
     "oidcNotConfigured": "La autenticación OIDC no está configurada",
+    "oidcUnknownConnection": "Método de inicio de sesión desconocido",
     "userNotFoundOrInactive": "Usuario no encontrado o inactivo",
     "noRefreshTokenProvided": "No se proporcionó token de actualización",
-    "missingLinkToken": "Falta el token de enlace",
     "maxTokensExceeded": "Máximo de {{ MAX_TOKENS_PER_USER }} tokens activos por usuario",
     "invalidTokenFormat": "Formato de token no válido",
     "invalidToken": "Token no válido",
@@ -210,7 +211,8 @@
     "restoreQueueWaitTimeout": "Se agotó el tiempo de espera de la capacidad de restauración: otra restauración sigue en curso. Vuelve a intentarlo en un momento.",
     "restoreTicketUnavailable": "Esta instalación no puede autorizar cargas de restauración.",
     "invalidNotificationFields": "Notificación no válida en la copia de seguridad: el título debe ser texto; el destino y la clave de deduplicación deben ser texto o null",
-    "rowsNotRestored": "No se pudo restaurar la copia de seguridad: {{ declined }} de {{ total }} filas de {{ table }} entran en conflicto entre sí o con los datos existentes. No se cambió nada."
+    "rowsNotRestored": "No se pudo restaurar la copia de seguridad: {{ declined }} de {{ total }} filas de {{ table }} entran en conflicto entre sí o con los datos existentes. No se cambió nada.",
+    "referenceOutsideBackup": "No se pudo restaurar la copia de seguridad: {{ table }}.{{ column }} hace referencia a una fila que no forma parte de esta copia de seguridad. No se cambió nada."
   },
   "budgets": {
     "notFound": "Presupuesto con ID {{ id }} no encontrado",
@@ -243,6 +245,7 @@
     "csrfMissing": "Falta el token CSRF",
     "csrfInvalid": "Token CSRF no válido",
     "demoModeRestricted": "Esta acción no está disponible en modo demo.",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "Servicio no disponible",
     "oauthProviderNotInitialized": "Proveedor OAuth no inicializado",
     "invalidCurrencyCode": "Código de moneda no válido: {{ code }}"

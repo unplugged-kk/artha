@@ -129,14 +129,15 @@
     "invalidOrExpiredEmailVerificationToken": "驗證連結無效或已過期",
     "oidcNoSubject": "OIDC 提供者未回傳主體識別碼",
     "registrationDisabled": "新帳戶注册已停用。",
-    "invalidOrExpiredLinkToken": "連結令牌無效或已過期",
-    "linkTokenExpired": "連結令牌已過期",
+    "oidcAccountExists": "已有帳戶使用此電子郵件。請登入該帳戶，並在設定中連結此登入方式。",
+    "identityNotFound": "找不到登入方式",
+    "lastSignInMethod": "您無法移除唯一的登入方式。",
     "localAuthDisabled": "本機驗證已停用。請使用 OIDC 登入。",
     "localAuthDisabledShort": "本機驗證已停用。",
     "oidcNotConfigured": "未設定 OIDC 驗證",
+    "oidcUnknownConnection": "未知的登入方式",
     "userNotFoundOrInactive": "找不到使用者或使用者未啟用",
     "noRefreshTokenProvided": "未提供重新整理令牌",
-    "missingLinkToken": "缺少連結令牌",
     "maxTokensExceeded": "每位使用者最多 {{ MAX_TOKENS_PER_USER }} 個有效令牌",
     "invalidTokenFormat": "無效的令牌格式",
     "invalidToken": "無效的令牌",
@@ -210,7 +211,8 @@
     "restoreQueueWaitTimeout": "等待還原處理能力逾時：另一個還原作業仍在進行。請稍後再試。",
     "restoreTicketUnavailable": "此部署無法授權還原上傳。",
     "invalidNotificationFields": "備份中的通知無效：標題必須是文字；目標和去重鍵必須是文字或 null",
-    "rowsNotRestored": "無法還原備份：{{ table }} 的 {{ total }} 列中有 {{ declined }} 列互相衝突或與現有資料衝突。未作任何變更。"
+    "rowsNotRestored": "無法還原備份：{{ table }} 的 {{ total }} 列中有 {{ declined }} 列互相衝突或與現有資料衝突。未作任何變更。",
+    "referenceOutsideBackup": "無法還原備份：{{ table }}.{{ column }} 參照了不屬於此備份的列。未作任何變更。"
   },
   "budgets": {
     "notFound": "找不到 ID 為 {{ id }} 的預算",
@@ -243,6 +245,7 @@
     "csrfMissing": "缺少 CSRF 令牌",
     "csrfInvalid": "無效的 CSRF 令牌",
     "demoModeRestricted": "此操作在示範模式下不可用。",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "服務尚未就緒",
     "oauthProviderNotInitialized": "OAuth 提供者未初始化",
     "invalidCurrencyCode": "無效的貨幣代碼：{{ code }}"

@@ -77,6 +77,56 @@ function buildFilterParams(params?: {
   return result;
 }
 
+type OrdinaryFilters = Pick<TransactionsGetAllParams,
+  'accountId' | 'accountIds' | 'startDate' | 'endDate' | 'categoryId' | 'categoryIds' | 'payeeId' | 'payeeIds' | 'tagIds' | 'search' | 'amountFrom' | 'amountTo'>;
+
+interface OrdinaryFx {
+  currency: string;
+  fxComplete: boolean;
+  missingCurrencies: string[];
+  missingRatePairs: string[];
+}
+
+interface OrdinaryTotals {
+  ordinaryIncome: number | null;
+  ordinaryExpenses: number | null;
+  netOrdinaryCashFlow: number | null;
+  unclassifiedCredits: number | null;
+  ordinaryTransactionCount: number;
+}
+
+export interface OrdinarySummary extends OrdinaryTotals, OrdinaryFx {
+  grossMovement: number | null;
+  byCurrency: Record<string, OrdinaryTotals & { grossMovement: number }>;
+}
+
+interface OrdinaryCategoryBreakdown extends OrdinaryFx {
+  totalSpending: number | null;
+  categories: { categoryId: string | null; categoryName: string; color: string | null; netSpend: number | null }[];
+}
+
+export interface OrdinaryPayeeSummary extends OrdinaryFx {
+  totalOutflows: number | null;
+  totalCredits: number | null;
+  payees: { payeeId: string | null; transactionCount: number; lastTransactionDate?: string | null; byCurrency: Record<string, unknown> }[];
+}
+
+interface OrdinaryPeriodSeries extends OrdinaryFx {
+  totals: OrdinaryTotals;
+  series: (OrdinaryTotals & { period: string; startDate: string; endDate: string })[];
+}
+
+async function fetchOrdinary<T>(path: string, filters: OrdinaryFilters, granularity?: 'week' | 'month'): Promise<T> {
+  const response = await apiClient.get<T>(`/transactions/${path}`, {
+    params: {
+      ...buildFilterParams(filters), startDate: filters.startDate, endDate: filters.endDate,
+      search: filters.search, amountFrom: filters.amountFrom, amountTo: filters.amountTo, granularity,
+    },
+    timeout: 60000,
+  });
+  return response.data;
+}
+
 export interface TransactionsGetAllParams {
   accountId?: string;
   accountIds?: string[];
@@ -273,6 +323,18 @@ export const transactionsApi = {
     });
     return response.data;
   },
+
+  getOrdinarySummary: (filters: OrdinaryFilters) =>
+    fetchOrdinary<OrdinarySummary>('ordinary-summary', filters),
+
+  getOrdinaryCategoryBreakdown: (filters: OrdinaryFilters) =>
+    fetchOrdinary<OrdinaryCategoryBreakdown>('ordinary-category-breakdown', filters),
+
+  getOrdinaryPayeeSummary: (filters: OrdinaryFilters) =>
+    fetchOrdinary<OrdinaryPayeeSummary>('ordinary-payee-summary', filters),
+
+  getOrdinaryPeriodSeries: (filters: OrdinaryFilters, granularity: 'week' | 'month') =>
+    fetchOrdinary<OrdinaryPeriodSeries>('ordinary-period-series', filters, granularity),
 
   // Get totals grouped by category or payee under the same filters as the summary
   getGroupedTotals: async (params: {

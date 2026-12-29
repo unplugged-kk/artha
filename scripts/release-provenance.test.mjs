@@ -32,6 +32,10 @@ test('CI executes the recovery transport and release workflow regression guards'
   assert.match(workflow, /run: node --test \.\.\/scripts\/beta-recovery-rehearsal\.test\.mjs/);
 });
 
+test('CI pins process timezone to UTC for date and period assertions', () => {
+  assert.match(workflow, /^env:\n  TZ: UTC\n/m);
+});
+
 test('E2E browser producer and shards pin one Playwright-supported Ubuntu', () => {
   for (const name of ['e2e-browsers', 'e2e-tests']) {
     assert.match(job(name), /runs-on: ubuntu-24\.04\n/);

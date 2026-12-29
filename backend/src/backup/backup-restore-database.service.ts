@@ -10,6 +10,11 @@ import {
   RESTORABLE_TABLES,
   PRESERVED_ON_RESTORE,
 } from "./restore-plan";
+import {
+  RESTORE_FOREIGN_KEYS_SQL,
+  RestoreForeignKey,
+  findReferenceOutsideBackup,
+} from "./restore-fk-ownership";
 
 /**
  * The SQL half of a restore: the FK-ordered teardown of the user's current data,
@@ -349,6 +354,30 @@ export class BackupRestoreDatabaseService {
     );
   }
 
+  /**
+   * Refuse a backup whose rows reference user data it does not contain. Runs
+   * inside the restore transaction before the wipe, so a refusal changes
+   * nothing. See `findReferenceOutsideBackup`.
+   */
+  async assertReferencesStayInBackup(
+    manager: EntityManager,
+    data: BackupData,
+  ): Promise<void> {
+    const foreignKeys: RestoreForeignKey[] = await manager.query(
+      RESTORE_FOREIGN_KEYS_SQL,
+    );
+    const outside = findReferenceOutsideBackup(data, foreignKeys);
+    if (outside) {
+      throw new BadRequestException(
+        tr(
+          "errors.backup.referenceOutsideBackup",
+          `The backup could not be restored: ${outside.table}.${outside.column} references a row that is not part of this backup. Nothing was changed.`,
+          outside,
+        ),
+      );
+    }
+  }
+
   async restoreDeferredFkColumns(
     manager: EntityManager,
     data: BackupData,
@@ -368,12 +397,23 @@ export class BackupRestoreDatabaseService {
     } of DEFERRED_FK_REPAIRS) {
       const rows = byTable[table];
       if (!rows) continue;
+      // Only a target the backup itself carries: EXISTS alone would also match
+      // another user's row named by a crafted file.
+      const backupTargetIds = requireReferencedTable
+        ? new Set(
+            (byTable[requireReferencedTable] ?? []).map((r) => String(r.id)),
+          )
+        : null;
       const sql = requireReferencedTable
         ? `UPDATE "${table}" SET "${column}" = $1 WHERE id = $2
            AND EXISTS (SELECT 1 FROM "${requireReferencedTable}" WHERE id = $1)`
         : `UPDATE "${table}" SET "${column}" = $1 WHERE id = $2`;
       for (const row of rows) {
-        if (row[column] != null && row.id != null) {
+        if (
+          row[column] != null &&
+          row.id != null &&
+          (!backupTargetIds || backupTargetIds.has(String(row[column])))
+        ) {
           await manager.query(sql, [row[column], row.id]);
         }
       }

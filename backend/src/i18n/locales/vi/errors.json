@@ -129,14 +129,15 @@
     "invalidOrExpiredEmailVerificationToken": "Liên kết xác minh không hợp lệ hoặc đã hết hạn",
     "oidcNoSubject": "Nhà cung cấp OIDC không trả về mã định danh chủ thể",
     "registrationDisabled": "Đăng ký tài khoản mới đã bị tắt.",
-    "invalidOrExpiredLinkToken": "Mã liên kết không hợp lệ hoặc đã hết hạn",
-    "linkTokenExpired": "Mã liên kết đã hết hạn",
+    "oidcAccountExists": "Đã có tài khoản sử dụng email này. Hãy đăng nhập vào tài khoản đó và liên kết phương thức đăng nhập này trong Cài đặt.",
+    "identityNotFound": "Không tìm thấy phương thức đăng nhập",
+    "lastSignInMethod": "Bạn không thể xóa phương thức đăng nhập duy nhất của mình.",
     "localAuthDisabled": "Xác thực cục bộ đã bị tắt. Vui lòng sử dụng OIDC để đăng nhập.",
     "localAuthDisabledShort": "Xác thực cục bộ đã bị tắt.",
     "oidcNotConfigured": "Xác thực OIDC chưa được cấu hình",
+    "oidcUnknownConnection": "Phương thức đăng nhập không xác định",
     "userNotFoundOrInactive": "Không tìm thấy người dùng hoặc người dùng không hoạt động",
     "noRefreshTokenProvided": "Không có mã làm mới được cung cấp",
-    "missingLinkToken": "Thiếu mã liên kết",
     "maxTokensExceeded": "Tối đa {{ MAX_TOKENS_PER_USER }} mã thông báo hoạt động mỗi người dùng",
     "invalidTokenFormat": "Định dạng mã thông báo không hợp lệ",
     "invalidToken": "Mã thông báo không hợp lệ",
@@ -210,7 +211,8 @@
     "restoreQueueWaitTimeout": "Hết thời gian chờ dung lượng khôi phục: một lượt khôi phục khác vẫn đang chạy. Hãy thử lại sau một lát.",
     "restoreTicketUnavailable": "Bản triển khai này không thể cấp quyền cho việc tải lên khôi phục.",
     "invalidNotificationFields": "Thông báo trong bản sao lưu không hợp lệ: tiêu đề phải là văn bản; đích và khóa khử trùng lặp phải là văn bản hoặc null",
-    "rowsNotRestored": "Không thể khôi phục bản sao lưu: {{ declined }} trong {{ total }} dòng của {{ table }} xung đột với nhau hoặc với dữ liệu hiện có. Không có gì thay đổi."
+    "rowsNotRestored": "Không thể khôi phục bản sao lưu: {{ declined }} trong {{ total }} dòng của {{ table }} xung đột với nhau hoặc với dữ liệu hiện có. Không có gì thay đổi.",
+    "referenceOutsideBackup": "Không thể khôi phục bản sao lưu: {{ table }}.{{ column }} tham chiếu đến một dòng không thuộc bản sao lưu này. Không có gì thay đổi."
   },
   "budgets": {
     "notFound": "Không tìm thấy ngân sách với ID {{ id }}",
@@ -243,6 +245,7 @@
     "csrfMissing": "Thiếu mã thông báo CSRF",
     "csrfInvalid": "Mã thông báo CSRF không hợp lệ",
     "demoModeRestricted": "Hành động này không khả dụng trong chế độ trình diễn.",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "Dịch vụ chưa sẵn sàng",
     "oauthProviderNotInitialized": "Nhà cung cấp OAuth chưa được khởi tạo",
     "invalidCurrencyCode": "Mã tiền tệ không hợp lệ: {{ code }}"

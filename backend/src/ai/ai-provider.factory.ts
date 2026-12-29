@@ -1,6 +1,7 @@
 import { Injectable, BadRequestException } from "@nestjs/common";
 import { tr } from "../i18n/translate";
 import { EncryptionService } from "../common/encryption/encryption.service";
+import { assertSyntheticBoundary } from "../common/guards/synthetic-only.guard";
 import { AiProviderConfig } from "./entities/ai-provider-config.entity";
 import { AiProvider } from "./providers/ai-provider.interface";
 import { AnthropicProvider } from "./providers/anthropic.provider";
@@ -14,6 +15,7 @@ export class AiProviderFactory {
   constructor(private readonly encryptionService: EncryptionService) {}
 
   createProvider(config: AiProviderConfig): AiProvider {
+    assertSyntheticBoundary();
     const apiKey = config.apiKeyEnc
       ? this.encryptionService.decrypt(config.apiKeyEnc)
       : "";

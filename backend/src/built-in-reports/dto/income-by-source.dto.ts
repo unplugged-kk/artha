@@ -1,4 +1,4 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
 export class IncomeSourceItem {
   @ApiProperty({ example: "uuid-123", nullable: true })
@@ -10,14 +10,26 @@ export class IncomeSourceItem {
   @ApiProperty({ example: "#22c55e", nullable: true })
   color: string | null;
 
-  @ApiProperty({ example: 5000.0 })
-  total: number;
+  @ApiProperty({ example: 5000.0, nullable: true })
+  total: number | null;
 }
 
 export class IncomeBySourceResponse {
   @ApiProperty({ type: [IncomeSourceItem] })
   data: IncomeSourceItem[];
 
-  @ApiProperty({ example: 8000.0 })
-  totalIncome: number;
+  @ApiProperty({ example: 8000.0, nullable: true })
+  totalIncome: number | null;
+
+  @ApiPropertyOptional({ example: "INR" })
+  currency?: string;
+
+  @ApiPropertyOptional({ example: true })
+  fxComplete?: boolean;
+
+  @ApiPropertyOptional({ type: [String] })
+  missingCurrencies?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  missingRatePairs?: string[];
 }

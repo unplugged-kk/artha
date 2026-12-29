@@ -129,14 +129,15 @@
     "invalidOrExpiredEmailVerificationToken": "Недействительная или просроченная ссылка для подтверждения",
     "oidcNoSubject": "Провайдер OIDC не вернул идентификатор субъекта",
     "registrationDisabled": "Регистрация новых аккаунтов отключена.",
-    "invalidOrExpiredLinkToken": "Недействительный или просроченный токен привязки",
-    "linkTokenExpired": "Токен привязки истёк",
+    "oidcAccountExists": "Аккаунт с этим адресом электронной почты уже существует. Войдите в него и привяжите этот способ входа в Настройках.",
+    "identityNotFound": "Способ входа не найден",
+    "lastSignInMethod": "Нельзя удалить единственный способ входа.",
     "localAuthDisabled": "Локальная аутентификация отключена. Пожалуйста, используйте OIDC для входа.",
     "localAuthDisabledShort": "Локальная аутентификация отключена.",
     "oidcNotConfigured": "OIDC аутентификация не настроена",
+    "oidcUnknownConnection": "Неизвестный способ входа",
     "userNotFoundOrInactive": "Пользователь не найден или неактивен",
     "noRefreshTokenProvided": "Токен обновления не предоставлен",
-    "missingLinkToken": "Токен привязки отсутствует",
     "maxTokensExceeded": "Максимальное количество активных токенов на пользователя: {{ MAX_TOKENS_PER_USER }}",
     "invalidTokenFormat": "Недопустимый формат токена",
     "invalidToken": "Недопустимый токен",
@@ -210,7 +211,8 @@
     "restoreQueueWaitTimeout": "Истекло время ожидания ресурсов восстановления: другое восстановление всё ещё выполняется. Повторите попытку через мгновение.",
     "restoreTicketUnavailable": "Это развёртывание не может авторизовать загрузку для восстановления.",
     "invalidNotificationFields": "Некорректное уведомление в резервной копии: заголовок должен быть строкой; цель и ключ дедупликации должны быть строками или null",
-    "rowsNotRestored": "Не удалось восстановить резервную копию: {{ declined }} из {{ total }} строк таблицы {{ table }} конфликтуют друг с другом или с существующими данными. Ничего не изменено."
+    "rowsNotRestored": "Не удалось восстановить резервную копию: {{ declined }} из {{ total }} строк таблицы {{ table }} конфликтуют друг с другом или с существующими данными. Ничего не изменено.",
+    "referenceOutsideBackup": "Не удалось восстановить резервную копию: {{ table }}.{{ column }} ссылается на строку, которой нет в этой резервной копии. Ничего не изменено."
   },
   "budgets": {
     "notFound": "Бюджет с ID {{ id }} не найден",
@@ -243,6 +245,7 @@
     "csrfMissing": "Отсутствует токен CSRF",
     "csrfInvalid": "Недопустимый токен CSRF",
     "demoModeRestricted": "Это действие недоступно в демо-режиме.",
+    "syntheticOnlyRestricted": "This action is disabled on the synthetic-only server.",
     "serviceNotReady": "Сервис не готов",
     "oauthProviderNotInitialized": "Провайдер OAuth не инициализирован",
     "invalidCurrencyCode": "Недопустимый код валюты: {{ code }}"

@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures';
-import { createAccount, createCustomReport } from '../helpers/factories';
+import { createAccount, createCategory, createCustomReport, createTransaction } from '../helpers/factories';
 import { uniqueId } from '../helpers/api';
 
 // Reports, insights, and the dashboard net-worth roll-up. The built-in report
@@ -73,6 +73,34 @@ test.describe('Reports & analytics', () => {
     await expect(page.getByText('Net Worth').first()).toBeVisible({
       timeout: 15000,
     });
+  });
+
+  test('uses ordinary cash for dashboard spending and carries the query window into the register', async ({ authedPage: page, api }) => {
+    const { defaultCurrency: currencyCode } = await api.get<{ defaultCurrency: string }>('/users/preferences');
+    const account = await createAccount(api, { currencyCode });
+    const category = await createCategory(api, { name: `Spending ${uniqueId()}` });
+    const transactionDate = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    for (const [amount, status] of [[-125, undefined], [40, undefined], [-900, 'VOID']] as const) {
+      await createTransaction(api, { accountId: account.id, categoryId: category.id, currencyCode, transactionDate, amount, status });
+    }
+
+    const ordinaryResponse = page.waitForResponse((response) =>
+      response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/transactions/ordinary-category-breakdown'),
+    );
+    await page.goto('/dashboard');
+    const response = await ordinaryResponse;
+    expect(response.ok()).toBe(true);
+    const { categories, fxComplete, totalSpending } = await response.json();
+    expect(fxComplete).toBe(true);
+    expect(totalSpending).toBe(85);
+    expect(categories).toContainEqual(expect.objectContaining({ categoryId: category.id, netSpend: 85 }));
+    const categoryButton = page.getByRole('button', { name: new RegExp(category.name) });
+    await expect(categoryButton).toContainText('85');
+    await categoryButton.click();
+    const original = new URL(response.url()).searchParams;
+    await expect(page).toHaveURL((url) => url.pathname === '/transactions'
+      && url.searchParams.get('categoryIds') === category.id
+      && ['startDate', 'endDate', 'accountIds'].every((key) => url.searchParams.get(key) === original.get(key)));
   });
 
   test('renders the insights page', async ({ authedPage: page }) => {

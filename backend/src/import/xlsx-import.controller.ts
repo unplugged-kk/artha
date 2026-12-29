@@ -17,6 +17,7 @@ import {
   ApiTags,
 } from "@nestjs/swagger";
 import { AuthGuard } from "@nestjs/passport";
+import { SyntheticOnlyGuard } from "../common/guards/synthetic-only.guard";
 import { tr } from "../i18n/translate";
 import { XlsxImportService } from "./xlsx-import.service";
 import {
@@ -49,7 +50,7 @@ const XLSX_EXTENSION = /\.xlsx$/i;
 
 @ApiTags("Import")
 @ApiBearerAuth()
-@UseGuards(AuthGuard("jwt"))
+@UseGuards(AuthGuard("jwt"), SyntheticOnlyGuard)
 @Controller("import/xlsx")
 export class XlsxImportController {
   constructor(private readonly xlsxImportService: XlsxImportService) {}

@@ -461,6 +461,25 @@ describe("InvestmentTransactionsService", () => {
       expect(result).toEqual(mockBuyTransaction);
     });
 
+    it("waits for the transaction-derived price write before returning", async () => {
+      let release!: () => void;
+      const priceSaved = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      securityPriceService.upsertTransactionPrice.mockReturnValueOnce(priceSaved);
+
+      let returned = false;
+      const pending = service.create(userId, createBuyDto).then((result) => {
+        returned = true;
+        return result;
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(returned).toBe(false);
+      release();
+      await expect(pending).resolves.toEqual(mockBuyTransaction);
+    });
+
     it("updates holdings for a BUY transaction at the commission-inclusive unit cost", async () => {
       await service.create(userId, createBuyDto);
 

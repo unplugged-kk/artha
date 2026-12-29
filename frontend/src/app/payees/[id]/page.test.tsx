@@ -3,7 +3,7 @@ import { render, screen, act, fireEvent, waitFor, within } from '@/test/render';
 import toast from 'react-hot-toast';
 import PayeeDetailPage from './page';
 import type { PayeeDetail } from '@/types/payee';
-import type { TransactionSummary } from '@/types/transaction';
+import type { OrdinaryPayeeSummary } from '@/lib/transactions';
 
 const mockPush = vi.fn();
 /**
@@ -89,7 +89,7 @@ const mockGetRecurringCharges = vi.fn();
 const mockGetAllTransactions = vi.fn();
 vi.mock('@/lib/transactions', () => ({
   transactionsApi: {
-    getSummary: (...args: unknown[]) => mockGetSummary(...args),
+    getOrdinaryPayeeSummary: (...args: unknown[]) => mockGetSummary(...args),
     getMonthlyTotals: (...args: unknown[]) => mockGetMonthlyTotals(...args),
     getGroupedTotals: (...args: unknown[]) => mockGetGroupedTotals(...args),
     getRecurringCharges: (...args: unknown[]) => mockGetRecurringCharges(...args),
@@ -169,17 +169,11 @@ function detailFixture(overrides: Partial<PayeeDetail> = {}): PayeeDetail {
   };
 }
 
-function summaryFixture(overrides: Partial<TransactionSummary> = {}): TransactionSummary {
+function summaryFixture(overrides: Partial<OrdinaryPayeeSummary> = {}): OrdinaryPayeeSummary {
   return {
-    totalIncome: 0,
-    totalExpenses: 1234.56,
-    netCashFlow: -1234.56,
-    transactionCount: 42,
-    byCurrency: {
-      CAD: { totalIncome: 0, totalExpenses: 1234.56, netCashFlow: -1234.56, transactionCount: 42 },
-    },
-    ...overrides,
-  } as TransactionSummary;
+    currency: 'CAD', fxComplete: true, missingCurrencies: [], missingRatePairs: [],
+    totalOutflows: 1234.56, totalCredits: 0, payees: [], ...overrides,
+  };
 }
 
 async function renderPage() {

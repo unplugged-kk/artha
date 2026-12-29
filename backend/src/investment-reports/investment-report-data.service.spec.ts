@@ -196,6 +196,102 @@ describe("InvestmentReportDataService", () => {
     expect(v.totalReturn1Week).toBeCloseTo(1.6949, 3);
   });
 
+  it("returns null period returns when shares moved inside the period", async () => {
+    // 10 @ 100 on Jan 10, then 10 more @ 118 on Jun 5, inside the 1-week window
+    // that starts Jun 3 (close 118). Now 20 shares at 120 = 2400.
+    //   Old: begin 10 * 118 = 1180; (2400 + 0 - 1180) / 1180 = 103.3898% --
+    //        the 1180 paid on Jun 5 counted as return.
+    // The begin value ignores the purchase, so the figure is unknown. The
+    // 1-year window (from 2023-06-10) holds 0 shares at its start and stays
+    // null as before; all-dates measures against cost and is unaffected:
+    //   cost 1000 + 1180 = 2180; (2400 - 2180) / 2180 = 10.0917%.
+    securitiesRepository.find.mockResolvedValue([
+      {
+        id: "sec1",
+        symbol: "AAA",
+        name: "Alpha Inc",
+        securityType: "STOCK",
+        currencyCode: "USD",
+      },
+    ]);
+    holdingsRepository.find.mockResolvedValue([
+      holding({ quantity: 20, averageCost: 109 }),
+    ]);
+    txRepository.find.mockResolvedValue([
+      makeTx({
+        transactionDate: "2024-01-10",
+        quantity: 10,
+        price: 100,
+        totalAmount: 1000,
+      }),
+      makeTx({
+        transactionDate: "2024-06-05",
+        quantity: 10,
+        price: 118,
+        totalAmount: 1180,
+      }),
+    ]);
+    manager.query.mockResolvedValue([
+      priceRow({ price_date: "2024-01-10", close_price: "100" }),
+      priceRow({ price_date: "2024-06-03", close_price: "118" }),
+      priceRow({ price_date: "2024-06-10", close_price: "120" }),
+    ]);
+
+    const rows = await service.computeHoldings(
+      "u1",
+      ["acc1"],
+      "2024-06-10",
+      "USD",
+    );
+
+    const v = rows[0].values;
+    expect(v.marketValue).toBe(2400);
+    expect(v.totalReturn1Week).toBeNull();
+    expect(v.totalReturn4Weeks).toBeNull();
+    expect(v.totalReturnAllDates).toBeCloseTo(10.0917, 3);
+  });
+
+  it("does not annualise a holding period under one year", async () => {
+    // 10 @ 100 on 2023-10-01, 120 on 2024-06-10: 253 days = 0.6927 years.
+    // All-dates return (1200 - 1000) / 1000 = 20%. Annualised that was
+    //   1.2^(1/0.6927) - 1; ln 1.2 = 0.1823216 / 0.6927 = 0.263205,
+    //   e^0.263205 = 1.30112 -> 30.11% -- a yearly rate never earned.
+    // The dashboard (CAGR, XIRR) refuses under a year; so does this.
+    securitiesRepository.find.mockResolvedValue([
+      {
+        id: "sec1",
+        symbol: "AAA",
+        name: "Alpha Inc",
+        securityType: "STOCK",
+        currencyCode: "USD",
+      },
+    ]);
+    holdingsRepository.find.mockResolvedValue([
+      holding({ quantity: 10, averageCost: 100 }),
+    ]);
+    txRepository.find.mockResolvedValue([
+      makeTx({
+        transactionDate: "2023-10-01",
+        quantity: 10,
+        price: 100,
+        totalAmount: 1000,
+      }),
+    ]);
+    manager.query.mockResolvedValue([
+      priceRow({ price_date: "2024-06-10", close_price: "120" }),
+    ]);
+
+    const rows = await service.computeHoldings(
+      "u1",
+      ["acc1"],
+      "2024-06-10",
+      "USD",
+    );
+
+    expect(rows[0].values.totalReturnAllDates).toBe(20);
+    expect(rows[0].values.totalAnnualizedReturn).toBeNull();
+  });
+
   it("drops fully-sold positions (not in the holdings table)", async () => {
     securitiesRepository.find.mockResolvedValue([
       {
@@ -611,9 +707,12 @@ describe("InvestmentReportDataService", () => {
     expect(v.quantity).toBe(26); // from the holdings table
     expect(v.reinvestments).toBe(110);
     expect(v.income).toBe(12); // interest 5 + capital gain 7
-    // Held > 0.5 years -> annualized return is computed (not null)
+    // Held > 1 year -> annualized return is computed (not null)
     expect(v.totalAnnualizedReturn).not.toBeNull();
-    expect(v.totalReturn3Year).not.toBeNull();
+    // The 3-year window (from 2021-06-10) contains an ADD_SHARES and a SPLIT,
+    // so 11 shares at its start are 26 now: (marketValue + income - begin) /
+    // begin would count the added shares as return. Unknown, not that figure.
+    expect(v.totalReturn3Year).toBeNull();
   });
 
   it("uses the reverse FX rate when only the inverse pair exists", async () => {

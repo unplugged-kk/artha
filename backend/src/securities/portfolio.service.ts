@@ -762,7 +762,9 @@ export class PortfolioService {
     // XIRR shares CAGR's completeness gate for the same reason: the terminal
     // value is part of the series, so an unpriced or unconvertible holding makes
     // the answer unknowable rather than smaller. It is additionally `null` when
-    // the dated flow series has no solvable rate.
+    // the dated flow series has no solvable rate. The flows are investment rows
+    // only, so the terminal is the securities sleeve: adding cash would count
+    // sale proceeds and income a second time.
     const xirr =
       netInvestedAgg.isComplete &&
       holdingsResult.fxComplete &&
@@ -771,7 +773,8 @@ export class PortfolioService {
         ? await this.calculationService.calculateXirr(
             userId,
             categorised.holdingsAccountIds,
-            totalPortfolioValue,
+            holdingsResult.totalHoldingsValue,
+            defaultCurrency,
           )
         : null;
 

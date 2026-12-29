@@ -18,6 +18,7 @@ import {
   ApiBearerAuth,
 } from "@nestjs/swagger";
 import { AuthGuard } from "@nestjs/passport";
+import { SyntheticOnlyGuard } from "../common/guards/synthetic-only.guard";
 import { ParseUUIDPipe } from "@nestjs/common";
 import { ImportService } from "./import.service";
 import {
@@ -40,7 +41,7 @@ import {
 
 @ApiTags("Import")
 @ApiBearerAuth()
-@UseGuards(AuthGuard("jwt"))
+@UseGuards(AuthGuard("jwt"), SyntheticOnlyGuard)
 @Controller("import")
 export class ImportController {
   constructor(private readonly importService: ImportService) {}

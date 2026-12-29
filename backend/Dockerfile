@@ -109,7 +109,9 @@ RUN addgroup -g 1001 -S nodejs && \
     adduser -S nestjs -u 1001 && \
     chmod +x ./docker-entrypoint.sh && \
     chown nestjs:nodejs ./docker-entrypoint.sh ./schema.sql && \
-    chown -R nestjs:nodejs ./migrations ./release-notes
+    chown -R nestjs:nodejs ./migrations ./release-notes && \
+    mkdir -p /data/backups /data/attachments && \
+    chown -R nestjs:nodejs /data
 
 USER nestjs
 

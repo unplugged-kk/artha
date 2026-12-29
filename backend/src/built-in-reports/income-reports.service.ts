@@ -1,7 +1,8 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { withScopedDb } from "../common/db/scoped-db";
 import { Category } from "../categories/entities/category.entity";
+import { OrdinaryCashSummaryService } from "../transactions/ordinary-cash-summary.service";
 import {
   ReportCurrencyService,
   RawCategoryAggregate,
@@ -34,6 +35,8 @@ export class IncomeReportsService {
   constructor(
     private dataSource: DataSource,
     private currencyService: ReportCurrencyService,
+    @Optional()
+    private readonly ordinaryCashSummaryService?: OrdinaryCashSummaryService,
   ) {}
 
   async getIncomeBySource(
@@ -41,6 +44,39 @@ export class IncomeReportsService {
     startDate: string | undefined,
     endDate: string,
   ): Promise<IncomeBySourceResponse> {
+    if (this.ordinaryCashSummaryService) {
+      const [res, summary] = await Promise.all([
+        this.ordinaryCashSummaryService.getOrdinaryCategoryBreakdown(userId, {
+          startDate,
+          endDate,
+          rollupToParent: false,
+          onlyExpenseCategories: false,
+        }),
+        this.ordinaryCashSummaryService.getOrdinarySummary(userId, {
+          startDate,
+          endDate,
+        }),
+      ]);
+      const data: IncomeSourceItem[] = res.categories
+        .filter((c) => c.isIncome && (c.netSpend === null || -c.netSpend > 0))
+        .map((c) => ({
+          categoryId: c.categoryId,
+          categoryName: c.categoryName,
+          color: c.color,
+          total: c.netSpend !== null ? roundMoney(-c.netSpend) : null,
+        }))
+        .sort((a, b) => (b.total ?? 0) - (a.total ?? 0))
+        .slice(0, 15);
+      return {
+        data,
+        totalIncome: summary.ordinaryIncome,
+        currency: summary.currency,
+        fxComplete: summary.fxComplete,
+        missingCurrencies: summary.missingCurrencies,
+        missingRatePairs: summary.missingRatePairs,
+      };
+    }
+
     const defaultCurrency =
       await this.currencyService.getDefaultCurrency(userId);
     const rateMap = await this.currencyService.buildRateMap(defaultCurrency);
@@ -138,7 +174,9 @@ export class IncomeReportsService {
       .sort((a, b) => b.total - a.total)
       .slice(0, 15);
 
-    const totalIncome = sumMoney(data.map((item) => item.total));
+    const totalIncome = sumMoney(
+      data.map((item) => item.total).filter((total): total is number => total !== null),
+    );
 
     return {
       data,
@@ -151,6 +189,38 @@ export class IncomeReportsService {
     startDate: string | undefined,
     endDate: string,
   ): Promise<IncomeVsExpensesResponse> {
+    if (this.ordinaryCashSummaryService) {
+      const res = await this.ordinaryCashSummaryService.getOrdinaryPeriodSeries(
+        userId,
+        {
+          startDate,
+          endDate,
+          granularity: "month",
+        },
+      );
+      const data: MonthlyIncomeExpenseItem[] = res.series.map((p) => ({
+        month: p.period,
+        income: p.ordinaryIncome,
+        expenses: p.ordinaryExpenses,
+        net: p.netOrdinaryCashFlow,
+        unclassifiedCredits: p.unclassifiedCredits,
+        fxComplete: p.fxComplete,
+      }));
+      return {
+        data,
+        totals: {
+          income: res.totals.ordinaryIncome,
+          expenses: res.totals.ordinaryExpenses,
+          net: res.totals.netOrdinaryCashFlow,
+          unclassifiedCredits: res.totals.unclassifiedCredits,
+        },
+        currency: res.currency,
+        fxComplete: res.fxComplete,
+        missingCurrencies: res.missingCurrencies,
+        missingRatePairs: res.missingRatePairs,
+      };
+    }
+
     const defaultCurrency =
       await this.currencyService.getDefaultCurrency(userId);
     const rateMap = await this.currencyService.buildRateMap(defaultCurrency);
@@ -161,8 +231,6 @@ export class IncomeReportsService {
         t.currency_code,
         SUM(CASE
           WHEN c.is_income = true THEN COALESCE(ts.amount, t.amount)
-          WHEN c.is_income = false THEN 0
-          WHEN COALESCE(ts.amount, t.amount) > 0 THEN COALESCE(ts.amount, t.amount)
           ELSE 0
         END) as income,
         SUM(CASE
@@ -239,10 +307,14 @@ export class IncomeReportsService {
         net: roundMoney(income - expenses),
       }));
 
+    // The legacy path never withholds a value, so the DTO's nullable type only
+    // exists for the ordinary path; sum what is actually present.
+    const present = (values: (number | null)[]) =>
+      sumMoney(values.filter((value): value is number => value !== null));
     const totals = {
-      income: sumMoney(data.map((item) => item.income)),
-      expenses: sumMoney(data.map((item) => item.expenses)),
-      net: sumMoney(data.map((item) => item.net)),
+      income: present(data.map((item) => item.income)),
+      expenses: present(data.map((item) => item.expenses)),
+      net: present(data.map((item) => item.net)),
     };
 
     return {
