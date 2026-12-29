@@ -1389,21 +1389,22 @@ export class TransactionAnalyticsService {
         const res = await ordinary.getOrdinaryCategoryBreakdown(userId, {
           ...filters,
           rollupToParent: false,
-          onlyExpenseCategories:
-            direction === undefined || direction === "expenses",
+          onlyExpenseCategories: direction === "expenses",
         });
         let items = res.categories;
         if (direction === "income") {
           items = items.filter((c) => c.isIncome);
-        } else if (direction === "expenses" || direction === undefined) {
+        } else if (direction === "expenses") {
           items = items.filter((c) => !c.isIncome);
         }
         return items
           .map((c) => {
             const val =
-              direction === "income" && c.netSpend !== null
-                ? roundMoney(-c.netSpend)
-                : c.netSpend;
+              c.netSpend === null
+                ? null
+                : direction === "income" || c.isIncome
+                  ? roundMoney(-c.netSpend)
+                  : c.netSpend;
             return {
               category: c.categoryName,
               categoryId: c.categoryId,
@@ -1433,7 +1434,14 @@ export class TransactionAnalyticsService {
           .map((p) => ({
             payee: p.payeeName,
             payeeId: p.payeeId,
-            total: direction === "income" ? p.credits : p.outflows,
+            total:
+              direction === "income"
+                ? p.credits
+                : direction === "expenses"
+                  ? p.outflows
+                  : p.outflows === null || p.credits === null
+                    ? null
+                    : roundMoney(p.outflows + p.credits),
             outflows: p.outflows,
             credits: p.credits,
             count: p.transactionCount,
@@ -1452,9 +1460,9 @@ export class TransactionAnalyticsService {
           const total =
             direction === "income"
               ? point.ordinaryIncome
-              : direction === "both"
-                ? point.netOrdinaryCashFlow
-                : point.ordinaryExpenses;
+              : direction === "expenses"
+                ? point.ordinaryExpenses
+                : point.grossMovement;
           return {
             [groupBy]: point.period,
             total,
@@ -1871,6 +1879,8 @@ export class TransactionAnalyticsService {
         return item[which];
       };
 
+      const combined = (out: number | null, credits: number | null) =>
+        out === null || credits === null ? null : roundMoney(out + credits);
       const comparison = Array.from(labels)
         .filter((label) => {
           if (direction !== "income") return true;
@@ -1885,8 +1895,18 @@ export class TransactionAnalyticsService {
           const p2Out = pickVal(r2, "outflows");
           const p1Cred = pickVal(r1, "credits");
           const p2Cred = pickVal(r2, "credits");
-          const p1Amount = direction === "income" ? p1Cred : p1Out;
-          const p2Amount = direction === "income" ? p2Cred : p2Out;
+          const p1Amount =
+            direction === "income"
+              ? p1Cred
+              : direction === "expenses"
+                ? p1Out
+                : combined(p1Out, p1Cred);
+          const p2Amount =
+            direction === "income"
+              ? p2Cred
+              : direction === "expenses"
+                ? p2Out
+                : combined(p2Out, p2Cred);
           const bothNum = p1Amount !== null && p2Amount !== null;
           const change = bothNum ? roundMoney(p2Amount - p1Amount) : null;
           const changePercent =
@@ -1910,16 +1930,24 @@ export class TransactionAnalyticsService {
         })
         .sort((a, b) => Math.abs(b.change ?? 0) - Math.abs(a.change ?? 0));
 
+      const combinedTotals = (result: typeof p1) =>
+        result.totalOutflows === null || result.totalCredits === null
+          ? null
+          : roundMoney(result.totalOutflows + result.totalCredits);
       const p1Total = !p1.fxComplete
         ? null
         : direction === "income"
           ? p1.totalCredits
-          : p1.totalOutflows;
+          : direction === "expenses"
+            ? p1.totalOutflows
+            : combinedTotals(p1);
       const p2Total = !p2.fxComplete
         ? null
         : direction === "income"
           ? p2.totalCredits
-          : p2.totalOutflows;
+          : direction === "expenses"
+            ? p2.totalOutflows
+            : combinedTotals(p2);
       const totalChange =
         combinedFx.fxComplete && p1Total !== null && p2Total !== null
           ? roundMoney(p2Total - p1Total)
@@ -1987,9 +2015,11 @@ export class TransactionAnalyticsService {
       return items.map((c) => ({
         label: c.categoryName,
         total:
-          direction === "income" && c.netSpend !== null
-            ? roundMoney(-c.netSpend)
-            : c.netSpend,
+          c.netSpend === null
+            ? null
+            : direction === "income" || c.isIncome
+              ? roundMoney(-c.netSpend)
+              : c.netSpend,
         fxComplete: c.fxComplete,
       }));
     };

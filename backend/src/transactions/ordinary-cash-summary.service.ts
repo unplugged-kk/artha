@@ -154,6 +154,7 @@ export interface OrdinaryPeriodPoint {
   ordinaryExpenses: number | null;
   netOrdinaryCashFlow: number | null;
   unclassifiedCredits: number | null;
+  grossMovement: number | null;
   ordinaryTransactionCount: number;
   fxComplete: boolean;
   missingCurrencies: string[];
@@ -1423,6 +1424,7 @@ export class OrdinaryCashSummaryService {
             ordinaryExpenses: pointSummary.ordinaryExpenses,
             netOrdinaryCashFlow: pointSummary.netOrdinaryCashFlow,
             unclassifiedCredits: pointSummary.unclassifiedCredits,
+            grossMovement: pointSummary.grossMovement,
             ordinaryTransactionCount: pointSummary.ordinaryTransactionCount,
             fxComplete: pointSummary.fxComplete,
             missingCurrencies: pointSummary.missingCurrencies,

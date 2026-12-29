@@ -2348,6 +2348,130 @@ describe("TransactionAnalyticsService", () => {
       expect(incomplete.convertedTotals).toBeNull();
       expect(incomplete.fxComplete).toBe(false);
     });
+
+    it("preserves both/default direction and positive income totals in ordinary breakdowns", async () => {
+      const emptyFx = { fxComplete: true, missingCurrencies: [], missingRatePairs: [] };
+      const summary = {
+        ordinaryIncome: 500,
+        ordinaryExpenses: 100,
+        netOrdinaryCashFlow: 400,
+        unclassifiedCredits: 0,
+        grossMovement: 720,
+        ordinaryTransactionCount: 3,
+        currency: "INR",
+        ...emptyFx,
+        convertedTotals: null,
+        byCurrency: {},
+      };
+      const categoryItems = [
+        {
+          categoryId: "expense",
+          categoryName: "Food",
+          isIncome: false,
+          netSpend: 100,
+          grossMovement: 120,
+          transactionCount: 1,
+          ...emptyFx,
+          byCurrency: {},
+        },
+        {
+          categoryId: "income",
+          categoryName: "Salary",
+          isIncome: true,
+          netSpend: -500,
+          grossMovement: 500,
+          transactionCount: 1,
+          ...emptyFx,
+          byCurrency: {},
+        },
+      ];
+      const ordinary = {
+        getOrdinarySummary: jest.fn().mockResolvedValue(summary),
+        getOrdinaryCategoryBreakdown: jest.fn().mockResolvedValue({
+          categories: categoryItems,
+          totalSpending: 100,
+          unclassifiedCredits: 0,
+          ordinaryTransactionCount: 3,
+          currency: "INR",
+          ...emptyFx,
+        }),
+        getOrdinaryPayeeBreakdown: jest.fn().mockResolvedValue({
+          payees: [
+            {
+              payeeId: "p1",
+              payeeName: "Shop",
+              outflows: 25,
+              credits: 15,
+              transactionCount: 3,
+              ...emptyFx,
+              byCurrency: {},
+            },
+          ],
+          totalOutflows: 25,
+          totalCredits: 15,
+          lastTransactionDate: null,
+          currency: "INR",
+          ...emptyFx,
+        }),
+        getOrdinaryPeriodSeries: jest.fn().mockResolvedValue({
+          granularity: "month",
+          series: [
+            {
+              period: "2026-01",
+              ordinaryIncome: 75,
+              ordinaryExpenses: 25,
+              netOrdinaryCashFlow: 50,
+              unclassifiedCredits: 0,
+              grossMovement: 100,
+              ordinaryTransactionCount: 2,
+              ...emptyFx,
+              byCurrency: {},
+            },
+          ],
+        }),
+      };
+      const withOrdinary = new TransactionAnalyticsService(
+        {} as never,
+        ordinary as never,
+      );
+      const dates = { startDate: "2026-01-01", endDate: "2026-01-31" };
+
+      for (const direction of [undefined, "both"] as const) {
+        const result = await withOrdinary.getLlmListTransactions(userId, {
+          ...dates,
+          groupBy: "category",
+          ...(direction ? { direction } : {}),
+        });
+        expect(result.breakdown).toEqual([
+          expect.objectContaining({ categoryId: "income", total: 500 }),
+          expect.objectContaining({ categoryId: "expense", total: 100 }),
+        ]);
+        expect(
+          ordinary.getOrdinaryCategoryBreakdown,
+        ).toHaveBeenCalledWith(
+          userId,
+          expect.objectContaining({ onlyExpenseCategories: false }),
+        );
+      }
+
+      const payee = await withOrdinary.getLlmListTransactions(userId, {
+        ...dates,
+        groupBy: "payee",
+        direction: "both",
+      });
+      expect(payee.breakdown).toEqual([
+        expect.objectContaining({ payeeId: "p1", total: 40, outflows: 25, credits: 15 }),
+      ]);
+
+      const period = await withOrdinary.getLlmListTransactions(userId, {
+        ...dates,
+        groupBy: "month",
+        direction: "both",
+      });
+      expect(period.breakdown).toEqual([
+        expect.objectContaining({ month: "2026-01", total: 100 }),
+      ]);
+    });
   });
 
   describe("getLlmGroupedBreakdown (via getLlmQueryTransactions)", () => {
@@ -2503,6 +2627,106 @@ describe("TransactionAnalyticsService", () => {
   });
 
   describe("getLlmPeriodComparison", () => {
+    it("uses net signed category totals for both directions and gross payee totals", async () => {
+      const emptyFx = { fxComplete: true, missingCurrencies: [], missingRatePairs: [] };
+      const ordinary = {
+        getOrdinaryCategoryBreakdown: jest.fn().mockImplementation(
+          (_userId: string, filters: { startDate: string }) => {
+            const first = filters.startDate === "2026-01-01";
+            return Promise.resolve({
+              categories: [
+                {
+                  categoryId: "expense",
+                  categoryName: "Food",
+                  isIncome: false,
+                  netSpend: first ? 100 : 120,
+                  grossMovement: first ? 120 : 140,
+                  ...emptyFx,
+                },
+                {
+                  categoryId: "income",
+                  categoryName: "Salary",
+                  isIncome: true,
+                  netSpend: first ? -50 : -80,
+                  grossMovement: first ? 50 : 80,
+                  ...emptyFx,
+                },
+              ],
+              totalSpending: first ? 100 : 120,
+              ...emptyFx,
+            });
+          },
+        ),
+        getOrdinaryPayeeBreakdown: jest.fn().mockImplementation(
+          (_userId: string, filters: { startDate: string }) => {
+            const first = filters.startDate === "2026-01-01";
+            return Promise.resolve({
+              payees: [
+                {
+                  payeeId: "p1",
+                  payeeName: "Shop",
+                  outflows: first ? 10 : 12,
+                  credits: first ? 5 : 8,
+                  ...emptyFx,
+                },
+              ],
+              totalOutflows: first ? 10 : 12,
+              totalCredits: first ? 5 : 8,
+              ...emptyFx,
+            });
+          },
+        ),
+      };
+      const withOrdinary = new TransactionAnalyticsService(
+        {} as never,
+        ordinary as never,
+      );
+      const periods = {
+        period1Start: "2026-01-01",
+        period1End: "2026-01-31",
+        period2Start: "2026-02-01",
+        period2End: "2026-02-28",
+      };
+
+      const both = await withOrdinary.getLlmPeriodComparison(userId, {
+        ...periods,
+        direction: "both",
+      });
+      expect(both.period1.total).toBe(150);
+      expect(both.period2.total).toBe(200);
+      expect(both.totalChange).toBe(50);
+      expect(both.comparison).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ label: "Salary", period1Amount: 50, period2Amount: 80 }),
+          expect.objectContaining({ label: "Food", period1Amount: 100, period2Amount: 120 }),
+        ]),
+      );
+
+      const payeeBoth = await withOrdinary.getLlmPeriodComparison(userId, {
+        ...periods,
+        groupBy: "payee",
+        direction: "both",
+      });
+      expect(payeeBoth.period1).toMatchObject({ total: 15 });
+      expect(payeeBoth.period2).toMatchObject({ total: 20 });
+      expect(payeeBoth.comparison[0]).toMatchObject({
+        label: "Shop",
+        period1Amount: 15,
+        period2Amount: 20,
+        period1Credits: 5,
+        period2Credits: 8,
+      });
+
+      const payeeExpenses = await withOrdinary.getLlmPeriodComparison(userId, {
+        ...periods,
+        groupBy: "payee",
+      });
+      expect(payeeExpenses.comparison[0]).toMatchObject({
+        period1Amount: 10,
+        period2Amount: 12,
+      });
+    });
+
     it("compares two periods grouped by category by default", async () => {
       mockQueryBuilder.getRawMany
         .mockResolvedValueOnce([
