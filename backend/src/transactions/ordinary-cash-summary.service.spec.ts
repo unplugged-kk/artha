@@ -761,8 +761,9 @@ describe("OrdinaryCashSummaryService", () => {
       { period: "2025-03", currency: "INR", ordinaryTransactionCount: "1" },
       { period: "", currency: "INR", ordinaryTransactionCount: "1" },
     ];
+    const bucketQb = createMockSelectQb(bucketRows);
     txRepoMock.createQueryBuilder
-      .mockReturnValueOnce(createMockSelectQb(bucketRows))
+      .mockReturnValueOnce(bucketQb)
       .mockReturnValueOnce(createMockSelectQb(countRows));
 
     const result = await service.getOrdinaryPeriodSeries("user-1", {
@@ -770,11 +771,25 @@ describe("OrdinaryCashSummaryService", () => {
       endDate: "2025-03-31",
     });
 
+    const bucketCalls = (
+      bucketQb as unknown as { __calls: RecordedQbCall[] }
+    ).__calls;
+    expect(
+      bucketCalls.some(
+        (call) =>
+          call.method === "addSelect" &&
+          String(call.args[0]).includes("SUM(ABS(") &&
+          call.args[1] === "grossAmount",
+      ),
+    ).toBe(true);
     expect(result.granularity).toBe("month");
     expect(result.series.map((point) => point.period)).toEqual([
       "2025-01",
       "2025-02",
       "2025-03",
+    ]);
+    expect(result.series.map((point) => point.grossMovement)).toEqual([
+      25, 5, 0,
     ]);
     expect(result.totals.ordinaryExpenses).toBe(30);
     expect(result.series[2]).toMatchObject({

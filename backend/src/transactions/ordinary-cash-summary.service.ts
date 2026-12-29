@@ -1351,6 +1351,7 @@ export class OrdinaryCashSummaryService {
         .addSelect(isIncomeExpr, "isIncome")
         .addSelect(isUnclassifiedCreditExpr, "isUnclassifiedCredit")
         .addSelect(`COALESCE(SUM(${amountExpr}), 0)`, "netAmount")
+        .addSelect(`COALESCE(SUM(ABS(${amountExpr})), 0)`, "grossAmount")
         .groupBy(periodExpr)
         .addGroupBy("transaction.currencyCode")
         .addGroupBy(categoryIdExpr)
