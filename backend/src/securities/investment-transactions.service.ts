@@ -1153,7 +1153,7 @@ export class InvestmentTransactionsService {
     ) {
       // A VOID trade's price is not a settled observation, so it contributes
       // no transaction-derived price row.
-      this.securityPriceService
+      await this.securityPriceService
         .upsertTransactionPrice(createDto.securityId, createDto.transactionDate)
         .catch((err) =>
           this.logger.warn(
@@ -2007,7 +2007,7 @@ export class InvestmentTransactionsService {
     this.triggerRecalcWithCashAccount(dto.fromAccountId, userId);
     this.triggerRecalcWithCashAccount(dto.toAccountId, userId);
 
-    this.securityPriceService
+    await this.securityPriceService
       .upsertTransactionPrice(dto.securityId, dto.transactionDate)
       .catch((err) =>
         this.logger.warn(
@@ -4102,7 +4102,7 @@ export class InvestmentTransactionsService {
       InvestmentTransactionsService.PRICE_ACTIONS.has(newAction)
     ) {
       // A VOID trade's price is not a settled observation.
-      this.securityPriceService
+      await this.securityPriceService
         .upsertTransactionPrice(newSecurityId, newTransactionDate)
         .catch((err) =>
           this.logger.warn(
@@ -4118,7 +4118,7 @@ export class InvestmentTransactionsService {
       (oldSecurityId !== newSecurityId ||
         oldTransactionDate !== newTransactionDate)
     ) {
-      this.securityPriceService
+      await this.securityPriceService
         .upsertTransactionPrice(oldSecurityId, oldTransactionDate)
         .catch((err) =>
           this.logger.warn(
@@ -4443,7 +4443,7 @@ export class InvestmentTransactionsService {
       transaction.securityId &&
       InvestmentTransactionsService.PRICE_ACTIONS.has(transaction.action)
     ) {
-      this.securityPriceService
+      await this.securityPriceService
         .upsertTransactionPrice(
           transaction.securityId,
           transaction.transactionDate,
