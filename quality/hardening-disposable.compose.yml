@@ -16,7 +16,7 @@ services:
     environment:
       POSTGRES_DB: artha_hardening_disp
       POSTGRES_USER: artha_hardening_owner
-      POSTGRES_PASSWORD: artha-hardening-synth-owner-pw-2026
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?provide a disposable owner password}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=en_US.UTF-8"
     ports:
       - "127.0.0.1:15432:5432"
@@ -59,20 +59,20 @@ services:
       DATABASE_PORT: 5432
       DATABASE_NAME: artha_hardening_disp
       DATABASE_USER: artha_hardening_owner
-      DATABASE_PASSWORD: artha-hardening-synth-owner-pw-2026
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?provide a disposable owner password}
       RLS_MODE: enforce
       DATABASE_APP_USER: artha_app
-      DATABASE_APP_PASSWORD: artha-hardening-synth-app-pw-2026
+      DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD:?provide a disposable application-role password}
       DISABLE_HTTPS_HEADERS: "true"
-      JWT_SECRET: hardening-disposable-synth-jwt-secret-minimum-32-chars
+      JWT_SECRET: ${JWT_SECRET:?provide a disposable JWT secret of at least 32 characters}
       JWT_EXPIRATION: 15m
       PUBLIC_APP_URL: http://127.0.0.1:13001
       CORS_ORIGIN: http://127.0.0.1:13001
       LOCAL_AUTH_ENABLED: "true"
-      REGISTRATION_ENABLED: "true"
+      REGISTRATION_ENABLED: "${REGISTRATION_ENABLED:-true}"
       FORCE_2FA: "false"
       DEMO_MODE: "false"
-      ENCRYPTION_KEY: hardening-disposable-synth-enc-key-minimum-32-chars
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?provide a disposable 32-byte encryption key}
       RATE_LIMIT_MAX: "100000"
     ports:
       - "127.0.0.1:13000:3000"
